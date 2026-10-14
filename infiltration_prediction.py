@@ -37,7 +37,7 @@ with tab_prediksi:
 
     peta_svm_handle = model_picker("pred_peta_svm", label="Model SVM (untuk peta per-piksel)")
 
-    st.write("**Upload 6 Band Citra Kecamatan Ini**")
+    st.write("**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Land Cover Classification)**")
     st.caption(
         "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band "
         "ini) dan infiltrasi PREDIKSI periode berikutnya per kecamatan (dari GRU, 1 warna rata karena GRU "
@@ -267,9 +267,25 @@ with tab_prediksi:
             df_gabung["Periode"] = pd.to_datetime(df_gabung["Periode"])
             df_gabung = df_gabung.sort_values("Periode")
 
-            df_chart = df_gabung.pivot_table(index="Periode", columns="Jenis", values="S (mm)", aggfunc="last")
-            df_chart.index = pd.to_datetime(df_chart.index)
-            st.line_chart(df_chart)
+            # Pakai Altair langsung (bukan st.line_chart/pivot) — data tiap seri ("Aktual"/
+            # "Prediksi") jarang (sparse), dan st.line_chart lewat format pivot+NaN suka
+            # salah gambar (garis putus/ga nyambung ke titik yang jauh seperti 2027).
+            # Format long + encoding warna per "Jenis" ini menyambungkan tiap seri dari
+            # titik-titik miliknya sendiri saja, berapa pun jauh jaraknya.
+            import altair as alt
+
+            chart = (
+                alt.Chart(df_gabung)
+                .mark_line(point=True)
+                .encode(
+                    x=alt.X("Periode:T", title="Periode"),
+                    y=alt.Y("S (mm):Q", title="S (mm)"),
+                    color=alt.Color("Jenis:N", title="Sumber"),
+                    tooltip=["Periode:T", "S (mm):Q", "Jenis:N"],
+                )
+                .interactive()
+            )
+            st.altair_chart(chart, use_container_width=True)
 
             st.dataframe(
                 df_gabung.rename(columns={"Jenis": "Sumber"})

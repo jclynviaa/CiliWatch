@@ -2,7 +2,7 @@ import streamlit as st
 from style import inject_css
 
 st.set_page_config(
-    page_title="Klasifikasi & Prediksi Infiltrasi DAS Ciliwung",
+    page_title="CiliWatch — Klasifikasi & Prediksi Infiltrasi DAS Ciliwung",
     page_icon="🌊",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -11,7 +11,7 @@ st.set_page_config(
 inject_css()
 
 with st.sidebar:
-    st.markdown('<div class="sidebar-logo">LOGO / JUDUL SISTEM</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sidebar-logo">🌊 CiliWatch</div>', unsafe_allow_html=True)
 
 # ============================================================
 # DAFTAR HALAMAN — sesuai wireframe Lampiran 13, minus Mask Raster &

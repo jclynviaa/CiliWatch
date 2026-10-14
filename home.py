@@ -11,7 +11,8 @@ page_header(
 # ============================================================
 st.markdown("""
 <div class="hero-box">
-    <h2>Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung</h2>
+    <h2>CiliWatch</h2>
+    <p><b>Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung</b></p>
     <p>
         Berdasarkan tutupan lahan, menggunakan Support Vector Machine (SVM) untuk
         klasifikasi tutupan lahan dan Gated Recurrent Unit (GRU) untuk prediksi
