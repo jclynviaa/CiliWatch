@@ -8,12 +8,17 @@ def inject_css():
     """CSS global yang dipakai di semua halaman. Panggil sekali di app.py."""
     st.markdown("""
     <style>
-        .stApp { background-color: #f5f6f8; }
-        section[data-testid="stSidebar"] {
-            background-color: #ffffff;
-            border-right: 1px solid #e5e7eb;
-        }
-        section[data-testid="stSidebar"] > div { padding-top: 1rem; }
+        .stApp { background-color: #F6F8F7; }
+            section[data-testid="stSidebar"],
+            section[data-testid="stSidebar"] > div,
+            [data-testid="stSidebarContent"],
+            [data-testid="stSidebarHeader"] {
+                background-color: #E8EFEC !important;
+            }
+            section[data-testid="stSidebar"] {
+                border-right: 1px solid #D5E0DD;
+            }
+            section[data-testid="stSidebar"] > div { padding-top: 1rem; }
 
         .sidebar-logo {
             background-color: #f0f2f5;

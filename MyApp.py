@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import streamlit as st
 from style import inject_css
 
@@ -10,8 +12,36 @@ st.set_page_config(
 
 inject_css()
 
-with st.sidebar:
-    st.markdown('<div class="sidebar-logo">🌊 CiliWatch</div>', unsafe_allow_html=True)
+# Logo + nama CiliWatch di paling atas sidebar (di atas menu "Umum").
+# st.logo menaruhnya di atas navigasi; icon_image dipakai saat sidebar dilipat.
+ASSETS = Path(__file__).parent / "assets"
+st.logo(
+    str(ASSETS / "ciliwatch_logo.svg"),
+    icon_image=str(ASSETS / "ciliwatch_icon.svg"),
+    size="large",
+)
+
+# Perbesar logo di sidebar (ukuran "large" bawaan st.logo sudah maksimal).
+# Ubah angka 4.5rem di bawah untuk mengatur: lebih besar = angka naik.
+st.markdown(
+    """
+    <style>
+    img[data-testid="stLogo"] { height: 4.5rem !important; max-width: 100% !important; }
+    [data-testid="stSidebarHeader"] { height: auto !important; min-height: 5.5rem; padding-top: 1rem; }
+
+    /* Warna sidebar (ubah kode warna di bawah kalau mau diganti) */
+    section[data-testid="stSidebar"],
+    section[data-testid="stSidebar"] > div,
+    [data-testid="stSidebarContent"],
+    [data-testid="stSidebarHeader"],
+    [data-testid="stSidebarNav"] {
+        background-color: #E6EBF1 !important;
+    }
+    section[data-testid="stSidebar"] { border-right: 1px solid #D3DBE3 !important; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ============================================================
 # DAFTAR HALAMAN — sesuai wireframe Lampiran 13, minus Mask Raster &

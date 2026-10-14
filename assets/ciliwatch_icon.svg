@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="CiliWatch">
+  <rect x="9" y="9" width="30" height="30" rx="6" fill="#4FA35B"/>
+  <rect x="45" y="9" width="30" height="30" rx="6" fill="#3F8F4D"/>
+  <rect x="81" y="9" width="30" height="30" rx="6" fill="#4FA35B"/>
+  <rect x="9" y="45" width="30" height="30" rx="6" fill="#E2A83A"/>
+  <rect x="45" y="45" width="30" height="30" rx="6" fill="#1B998B"/>
+  <rect x="81" y="45" width="30" height="30" rx="6" fill="#E2A83A"/>
+  <rect x="9" y="81" width="30" height="30" rx="6" fill="#7C8B96"/>
+  <rect x="45" y="81" width="30" height="30" rx="6" fill="#6A7A86"/>
+  <rect x="81" y="81" width="30" height="30" rx="6" fill="#7C8B96"/>
+  <path d="M60 30 C60 30 40 53 40 65 a20 20 0 0 0 40 0 C80 53 60 30 60 30 Z" fill="#FFFFFF" stroke="#0B3C5D" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M50 66 a10 10 0 0 0 8 10" fill="none" stroke="#1B998B" stroke-width="4" stroke-linecap="round"/>
+</svg>

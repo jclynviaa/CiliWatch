@@ -1,5 +1,16 @@
+import base64
+from pathlib import Path
+
 import streamlit as st
 from style import page_header
+
+# Logo CiliWatch (SVG) disisipkan ke hero sebagai gambar inline
+_logo_path = Path(__file__).parent / "assets" / "ciliwatch_logo.svg"
+try:
+    _logo_b64 = base64.b64encode(_logo_path.read_bytes()).decode()
+    LOGO_HTML = f'<img src="data:image/svg+xml;base64,{_logo_b64}" alt="CiliWatch" style="height:84px; margin-bottom:10px;">'
+except Exception:
+    LOGO_HTML = "<h2>CiliWatch</h2>"
 
 page_header(
     "Home",
@@ -9,9 +20,9 @@ page_header(
 # ============================================================
 # HERO SECTION
 # ============================================================
-st.markdown("""
+st.markdown(f"""
 <div class="hero-box">
-    <h2>CiliWatch</h2>
+    {LOGO_HTML}
     <p><b>Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung</b></p>
     <p>
         Berdasarkan tutupan lahan, menggunakan Support Vector Machine (SVM) untuk
@@ -23,36 +34,59 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ============================================================
-# FEATURE CARDS
+# FEATURE CARDS — seluruh kartu adalah link ke halaman terkait
 # ============================================================
+st.markdown("""
+<style>
+a.card-link, a.card-link:hover, a.card-link:visited {
+    text-decoration: none !important; color: inherit !important; display: block;
+}
+a.card-link .feature-card {
+    cursor: pointer; min-height: 210px;
+    display: flex; flex-direction: column; justify-content: center;
+}
+a.card-link:hover .feature-card {
+    box-shadow: 0 6px 18px rgba(0,0,0,0.10);
+    transform: translateY(-2px);
+    border-color: #b8c4d0;
+}
+</style>
+""", unsafe_allow_html=True)
+
 col1, col2, col3 = st.columns(3, gap="medium")
 
 with col1:
     st.markdown("""
-    <div class="feature-card">
-        <div class="icon">🗂️</div>
-        <h3>Data Preparation</h3>
-        <p>Preprocessing MCD membersihkan outlier dari dataset ground truth
-        (NDVI, MNDWI, EVI, ENDISI) sebelum dipakai training.</p>
-    </div>
+    <a class="card-link" href="/preprocessing_mcd" target="_self">
+        <div class="feature-card">
+            <div class="icon">🗂️</div>
+            <h3>Data Preparation</h3>
+            <p>Pre-processing MCD membersihkan outlier dari dataset ground truth
+            (NDVI, MNDWI, EVI, ENDISI) sebelum dipakai untuk training.</p>
+        </div>
+    </a>
     """, unsafe_allow_html=True)
 
 with col2:
     st.markdown("""
-    <div class="feature-card">
-        <div class="icon">🧠</div>
-        <h3>Modeling</h3>
-        <p>Melatih model SVM (klasifikasi tutupan lahan) & GRU (prediksi infiltrasi)
-        dari data yang sudah diproses, lalu mengevaluasi kinerjanya.</p>
-    </div>
+    <a class="card-link" href="/train_classification_model" target="_self">
+        <div class="feature-card">
+            <div class="icon">🌳</div>
+            <h3>Classification</h3>
+            <p>Melatih dan mengevaluasi model SVM, lalu mengklasifikasikan tutupan lahan
+            (pervious, half-pervious, impervious) dari citra Sentinel-2.</p>
+        </div>
+    </a>
     """, unsafe_allow_html=True)
 
 with col3:
     st.markdown("""
-    <div class="feature-card">
-        <div class="icon">📈</div>
-        <h3>Hasil & Analisis</h3>
-        <p>Peta klasifikasi tutupan lahan (pervious, half-pervious, impervious) dan
-        peta prediksi infiltrasi DAS Ciliwung beserta ringkasan statistiknya.</p>
-    </div>
+    <a class="card-link" href="/train_infiltration_model" target="_self">
+        <div class="feature-card">
+            <div class="icon">💧</div>
+            <h3>Prediction</h3>
+            <p>Melatih dan mengevaluasi model GRU, lalu memprediksi nilai infiltrasi (S)
+            DAS Ciliwung per kecamatan untuk periode berikutnya.</p>
+        </div>
+    </a>
     """, unsafe_allow_html=True)

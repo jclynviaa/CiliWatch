@@ -65,6 +65,11 @@ def list_models():
                 meta = json.loads(meta_path.read_text(encoding="utf-8"))
             except Exception:
                 meta = None
+        # Folder ini khusus model SVM. Model GRU (prediksi infiltrasi) disimpan di database,
+        # jadi file GRU yang nyasar ke sini (sisa versi lama) dilewati — dicek lewat nama
+        # file dan lewat metadata.
+        if p.stem.upper().startswith("GRU") or "GRU" in str((meta or {}).get("metode", "")).upper():
+            continue
         items.append({"name": p.stem, "path": p, "meta": meta, "mtime": p.stat().st_mtime})
     items.sort(key=lambda m: m["mtime"], reverse=True)
     return items
