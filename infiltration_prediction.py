@@ -1,0 +1,421 @@
+import datetime as dt
+import streamlit as st
+from style import page_header, placeholder_content
+import db
+import gru_common as gru
+from model_store import model_picker
+
+page_header(
+    "Infiltration Prediction",
+    "Prediksi infiltrasi (S, mm) 1 periode ke depan menggunakan model GRU, serta pembaruan model semi-otomatis.",
+)
+
+try:
+    daftar_kec = db.list_kecamatan()
+    daftar_model = db.list_models_db(jenis_model="GRU")
+except Exception as e:
+    daftar_kec, daftar_model = [], []
+    st.error(f"Tidak dapat terhubung ke database: {e}")
+
+tab_prediksi, tab_update = st.tabs(["Prediksi", "Perbarui Model (Semi-Otomatis)"])
+
+# ============================================================
+# TAB 1 — PREDIKSI
+# ============================================================
+with tab_prediksi:
+    nama_kec = st.selectbox(
+        "Kecamatan / Segmen DAS",
+        options=[k["nama_kecamatan"] for k in daftar_kec] if daftar_kec else [],
+        key="pred_kecamatan",
+    ) if daftar_kec else None
+
+    pilihan_model = {f"{m['nama_model']} (ID {m['model_id']}, dilatih {m['tanggal_dilatih']})": m for m in daftar_model}
+    label_model = st.selectbox(
+        "Model GRU Terlatih", options=list(pilihan_model.keys()) if pilihan_model else [],
+        key="pred_model",
+    ) if pilihan_model else None
+
+    peta_svm_handle = model_picker("pred_peta_svm", label="Model SVM (untuk peta per-piksel)")
+
+    st.write("**Upload 6 Band Citra Kecamatan Ini**")
+    st.caption(
+        "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band "
+        "ini) dan infiltrasi PREDIKSI periode berikutnya per kecamatan (dari GRU, 1 warna rata karena GRU "
+        "memprediksi nilai agregat, bukan per piksel)."
+    )
+    PETA_BANDS = ["B02", "B03", "B04", "B08", "B11", "B12"]
+    peta_band_files = {}
+    pcols = st.columns(3)
+    for i, b in enumerate(PETA_BANDS):
+        with pcols[i % 3]:
+            peta_band_files[b] = st.file_uploader(b, type=["tif", "jp2"], key=f"pred_peta_{b}")
+
+    jalankan = st.button("Jalankan Prediksi Infiltrasi", type="primary")
+
+    if not daftar_kec:
+        placeholder_content(
+            "Belum ada data klasifikasi tutupan lahan tersimpan di database. Jalankan Land Cover "
+            "Classification dan simpan hasilnya terlebih dahulu."
+        )
+    elif not daftar_model:
+        placeholder_content("Belum ada model GRU tersimpan. Latih model di modul Train Infiltration Model terlebih dahulu.")
+    elif jalankan:
+        band_kosong = [b for b, f in peta_band_files.items() if f is None]
+        if not nama_kec or not label_model:
+            st.error("Pilih kecamatan dan model GRU terlebih dahulu.")
+        elif peta_svm_handle is None:
+            st.error("Pilih model SVM terlebih dahulu (dipakai untuk peta per-piksel).")
+        elif band_kosong:
+            st.error(f"Lengkapi band yang belum diupload: {', '.join(band_kosong)}.")
+        else:
+            try:
+                kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
+                model_row = pilihan_model[label_model]
+
+                hist = db.get_klasifikasi_history(kec["kecamatan_id"])
+                lookback = (model_row.get("hyperparameter") or {}).get("lookback", gru.LOOKBACK_DEFAULT)
+
+                if len(hist) < lookback:
+                    st.error(
+                        f"Kecamatan ini baru punya {len(hist)} periode klasifikasi tersimpan, "
+                        f"butuh minimal {lookback} (sesuai lookback model)."
+                    )
+                else:
+                    import numpy as np
+
+                    bundle_bytes = db.load_model_from_db(model_row["model_id"])
+                    loaded = gru.deserialize_bundle(bundle_bytes)
+
+                    window = hist[-lookback:]
+                    X_last = np.array([[[h[f] for f in gru.FEATURES] for h in window]])
+                    last_date = hist[-1]["tanggal_citra"]
+                    m_next = gru.next_month_sincos(last_date)
+
+                    nilai_s = gru.predict_next(loaded["model"], loaded["x_scaler"], loaded["y_scaler"], X_last, m_next)
+                    tahun_target = gru.next_year_capped(last_date)
+
+                    db.save_prediksi(
+                        kecamatan_id=kec["kecamatan_id"], model_id=model_row["model_id"],
+                        periode_prediksi=dt.date(tahun_target, (last_date.month % 12) + 1, 1),
+                        lookback_digunakan=lookback, nilai_s_mm=nilai_s,
+                    )
+
+                    st.success(f"Prediksi infiltrasi untuk {nama_kec} — periode setelah {last_date}")
+                    st.metric("S — Potential Maximum Retention (mm)", f"{nilai_s:.2f}")
+                    st.caption(
+                        f"Diprediksi dari {lookback} periode terakhir (hingga {last_date}). "
+                        f"Horizon prediksi dibatasi sampai tahun {tahun_target} dari data observasi terakhir — "
+                        "prediksi tidak diperpanjang lebih jauh karena kesalahan akan terakumulasi jika memakai "
+                        "hasil prediksi sebelumnya sebagai input berikutnya."
+                    )
+
+                    try:
+                        import rasterio
+                        import matplotlib.pyplot as plt
+                        import matplotlib.colors as mcolors
+                        import io as _io
+
+                        eps = 1e-10
+                        arrays = {}
+                        nodata_val = None
+                        for b, f in peta_band_files.items():
+                            with rasterio.open(f) as src:
+                                arrays[b] = src.read(1).astype("float32")
+                                if src.nodata is not None:
+                                    nodata_val = src.nodata
+
+                        B02_dn, B03_dn, B04_dn, B08_dn, B11_dn, B12_dn = (arrays[b] for b in PETA_BANDS)
+
+                        if nodata_val is not None:
+                            nodata_mask = (B02_dn == nodata_val)
+                            for arr in (B03_dn, B04_dn, B08_dn, B11_dn, B12_dn):
+                                nodata_mask |= (arr == nodata_val)
+                        else:
+                            nodata_mask = (
+                                (B02_dn == 0) & (B03_dn == 0) & (B04_dn == 0)
+                                & (B08_dn == 0) & (B11_dn == 0) & (B12_dn == 0)
+                            )
+                        dn_valid = (
+                            (B02_dn > 0) & (B02_dn <= 10000) & (B03_dn > 0) & (B03_dn <= 10000)
+                            & (B04_dn > 0) & (B04_dn <= 10000) & (B08_dn > 0) & (B08_dn <= 10000)
+                            & (B11_dn > 0) & (B11_dn <= 10000) & (B12_dn > 0) & (B12_dn <= 10000)
+                        )
+                        valid_mask_peta = dn_valid & ~nodata_mask
+
+                        # Skala warna TETAP S = 5-90 mm, rentang teoretis untuk CN 74-98 (HSG kelas C,
+                        # Subbab 2.3.14): S = 25400/CN - 254 — dipakai di kedua peta biar konsisten.
+                        # YlGnBu_r: nilai rendah = biru tua, nilai tinggi = kuning pucat.
+                        S_MIN, S_MAX = 5.0, 90.0
+                        cmap = plt.get_cmap("YlGnBu_r")
+                        h, w = valid_mask_peta.shape
+
+                        def _colorize(values_2d, mask):
+                            norm = np.clip((values_2d - S_MIN) / (S_MAX - S_MIN), 0, 1)
+                            cm = np.zeros((h, w, 4), dtype="float32")
+                            cm[mask] = cmap(norm[mask])
+                            cm[~mask, 3] = 0
+                            return cm
+
+                        def _fig_to_png(cm, title):
+                            fig, ax = plt.subplots(figsize=(6, 6))
+                            ax.imshow(cm)
+                            ax.set_title(title)
+                            ax.axis("off")
+                            sm = plt.cm.ScalarMappable(cmap=cmap, norm=mcolors.Normalize(vmin=S_MIN, vmax=S_MAX))
+                            sm.set_array([])
+                            cbar = fig.colorbar(sm, ax=ax, fraction=0.046, pad=0.04)
+                            cbar.set_label("S (mm)")
+                            buf = _io.BytesIO()
+                            fig.savefig(buf, format="png", bbox_inches="tight", transparent=True)
+                            plt.close(fig)
+                            return buf.getvalue()
+
+                        # ---- Peta A: infiltrasi KONDISI SAAT INI, per piksel (dari klasifikasi SVM) ----
+                        B02 = B02_dn / 10000.0
+                        B03 = B03_dn / 10000.0
+                        B04 = B04_dn / 10000.0
+                        B08 = B08_dn / 10000.0
+                        B11 = B11_dn / 10000.0
+                        B12 = B12_dn / 10000.0
+
+                        ndvi = (B08 - B04) / (B08 + B04 + eps)
+                        mndwi = (B03 - B11) / (B03 + B11 + eps)
+                        evi = np.clip(2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1 + 1e-3), -1, 2.5)
+                        swir_ratio = B11 / (B12 + eps)
+                        mndwi2 = mndwi ** 2
+                        mean_blue = float(B02[valid_mask_peta].mean())
+                        mean_swir_ratio = float(swir_ratio[valid_mask_peta].mean())
+                        mean_mndwi2 = float(mndwi2[valid_mask_peta].mean())
+                        alpha_px = (2 * mean_blue) / (mean_swir_ratio + mean_mndwi2 + eps)
+                        blue_swir = B02 - alpha_px * (swir_ratio + mndwi2)
+                        endisi = blue_swir / (B02 + alpha_px * (swir_ratio + mndwi2) + eps)
+
+                        feats_px = np.stack([ndvi, mndwi, evi, endisi], axis=-1).reshape(-1, 4)
+                        valid_flat = valid_mask_peta.reshape(-1)
+
+                        bundle_svm = peta_svm_handle.load()
+                        clf, scaler = bundle_svm["model"], bundle_svm["scaler"]
+                        pred_flat = np.full(valid_flat.shape[0], "", dtype=object)
+                        if valid_flat.any():
+                            pred_flat[valid_flat] = clf.predict(scaler.transform(feats_px[valid_flat]))
+                        pred_px = pred_flat.reshape(h, w)
+
+                        s_px = np.zeros((h, w), dtype="float32")
+                        for kelas, cn_val in gru.CN_PER_KELAS.items():
+                            s_px[pred_px == kelas] = 25400.0 / cn_val - 254.0
+
+                        map_col1, map_col2 = st.columns(2)
+
+                        with map_col1:
+                            st.write("**Infiltrasi Kondisi Saat Ini (per piksel)**")
+                            png_a = _fig_to_png(
+                                _colorize(s_px, valid_mask_peta),
+                                f"Infiltrasi Saat Ini (per piksel) — {nama_kec}",
+                            )
+                            st.image(png_a, width='stretch')
+                            st.caption(
+                                "Dihitung langsung dari kelas tutupan lahan tiap piksel (klasifikasi SVM band "
+                                "ini) → CN tetap per kelas → S = 25400/CN − 254. Merepresentasikan kondisi "
+                                "SAAT INI, bukan prediksi."
+                            )
+
+                        # ---- Peta B: PREDIKSI periode berikutnya, per kecamatan (dari GRU) ----
+                        with map_col2:
+                            st.write("**Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**")
+                            png_b = _fig_to_png(
+                                _colorize(np.full((h, w), nilai_s, dtype="float32"), valid_mask_peta),
+                                f"Prediksi Infiltrasi Periode Berikutnya — {nama_kec}\n(GRU, setelah {last_date})",
+                            )
+                            st.image(png_b, width='stretch')
+                            st.caption(
+                                "Seluruh area 1 warna karena GRU memprediksi nilai S agregat per kecamatan "
+                                "(bukan per piksel) — GRU tidak memprediksi sebaran spasial kelas masa depan."
+                            )
+                    except Exception as e:
+                        st.warning(f"Gagal menggambar peta spasial: {e}")
+            except Exception as e:
+                st.error(f"Terjadi kesalahan saat memprediksi: {e}")
+
+    st.write("")
+    st.write("**Analisis Temporal**")
+    if daftar_kec and nama_kec:
+        st.caption(
+            f"Menampilkan tren S untuk kecamatan yang sama dengan di atas: {nama_kec}. "
+            "Garis 'Aktual' dari data klasifikasi tutupan lahan tersimpan (riwayat sebenarnya), "
+            "garis 'Prediksi' dari hasil GRU (periode_prediksi = tahun terakhir data aktual + 1)."
+        )
+        kec_viz = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
+
+        hist_aktual = db.get_klasifikasi_history(kec_viz["kecamatan_id"])
+        riwayat_pred = db.get_prediksi_history(kec_viz["kecamatan_id"])
+
+        if hist_aktual or riwayat_pred:
+            import pandas as pd
+
+            df_aktual = pd.DataFrame([
+                {"Periode": h["tanggal_citra"], "S (mm)": h["s_mm"], "Jenis": "Aktual"}
+                for h in hist_aktual
+            ])
+            df_pred = pd.DataFrame([
+                {"Periode": r["periode_prediksi"], "S (mm)": r["nilai_s_mm"], "Jenis": "Prediksi"}
+                for r in riwayat_pred
+            ])
+            df_gabung = pd.concat([df_aktual, df_pred], ignore_index=True)
+            # Konversi eksplisit ke datetime64 — tanggal dari database berupa objek
+            # Python `date` biasa, yang kalau dibiarkan apa adanya kadang tidak terbaca
+            # sebagai sumbu waktu oleh chart (sumbu-x jadi kacau / titik numpuk).
+            df_gabung["Periode"] = pd.to_datetime(df_gabung["Periode"])
+            df_gabung = df_gabung.sort_values("Periode")
+
+            df_chart = df_gabung.pivot_table(index="Periode", columns="Jenis", values="S (mm)", aggfunc="last")
+            df_chart.index = pd.to_datetime(df_chart.index)
+            st.line_chart(df_chart)
+
+            st.dataframe(
+                df_gabung.rename(columns={"Jenis": "Sumber"})
+                .sort_values("Periode", ascending=False)
+                .reset_index(drop=True),
+                width='stretch',
+            )
+
+            if riwayat_pred:
+                dup_count = len(riwayat_pred) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred})
+                if dup_count > 0:
+                    st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
+                    if st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
+                        try:
+                            n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
+                            st.success(f"{n} baris duplikat dihapus.")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Gagal membersihkan duplikat: {e}")
+        else:
+            placeholder_content("Belum ada data klasifikasi maupun prediksi untuk kecamatan ini.")
+    else:
+        placeholder_content("Pilih kecamatan di atas untuk melihat tren perubahan infiltrasi antar periode.")
+
+
+# ============================================================
+# TAB 2 — PERBARUI MODEL (SEMI-OTOMATIS)
+# ============================================================
+with tab_update:
+    st.caption(
+        "Pembaruan model GRU bersifat semi-otomatis: sistem menggabungkan seluruh data historis (termasuk "
+        "klasifikasi tutupan lahan terbaru yang sudah disimpan ke database) lalu melatih ulang model dari awal "
+        "(retraining penuh, bukan pembelajaran bertahap). Pembaruan dilakukan per tahun, setelah data satu "
+        "tahun lengkap — bukan setiap kali ada citra baru. Model baru TIDAK langsung dipakai; metriknya "
+        "ditampilkan dulu untuk dievaluasi, dan kamu yang memutuskan apakah model ini dipakai menggantikan "
+        "model lama atau tidak."
+    )
+
+    if not daftar_kec:
+        placeholder_content("Belum ada data klasifikasi tutupan lahan di database.")
+    else:
+        model_acuan_label = st.selectbox(
+            "Model GRU yang akan diperbarui (sebagai acuan hyperparameter)",
+            options=list(pilihan_model.keys()) if daftar_model else [],
+            key="update_model_acuan",
+        ) if daftar_model else None
+
+        nama_kec_update = st.multiselect(
+            "Kecamatan yang datanya diikutkan", options=[k["nama_kecamatan"] for k in daftar_kec],
+            default=[k["nama_kecamatan"] for k in daftar_kec], key="update_kecamatan",
+        )
+
+        nama_model_baru = st.text_input(
+            "Nama model hasil pembaruan", value=f"GRU-update-{dt.date.today().isoformat()}", key="update_nama_model",
+        )
+
+        if st.button("Latih Ulang & Evaluasi (belum menggantikan model lama)", type="primary"):
+            if not model_acuan_label or not nama_kec_update:
+                st.error("Pilih model acuan dan minimal satu kecamatan terlebih dahulu.")
+            else:
+                try:
+                    import numpy as np
+
+                    model_acuan = pilihan_model[model_acuan_label]
+                    hp = model_acuan.get("hyperparameter") or {}
+                    lookback = hp.get("lookback", gru.LOOKBACK_DEFAULT)
+                    hidden_size = hp.get("hidden_size", 10)
+                    epochs = hp.get("epochs", 100)
+                    learning_rate = hp.get("learning_rate", 0.001)
+                    train_ratio = hp.get("train_ratio", 80)
+
+                    with st.spinner("Menggabungkan data historis terbaru dari database..."):
+                        X_all, m_all, y_all = [], [], []
+                        for kec in daftar_kec:
+                            if kec["nama_kecamatan"] not in nama_kec_update:
+                                continue
+                            hist = db.get_klasifikasi_history(kec["kecamatan_id"])
+                            X, m, y, _ = gru.build_sequences(hist, lookback=lookback)
+                            if len(X) > 0:
+                                X_all.append(X); m_all.append(m); y_all.append(y)
+
+                        if not X_all:
+                            st.error("Tidak cukup data untuk melatih ulang.")
+                            st.stop()
+
+                        X = np.concatenate(X_all, axis=0)
+                        m = np.concatenate(m_all, axis=0)
+                        y = np.concatenate(y_all, axis=0)
+
+                    with st.spinner(f"Melatih ulang model ({epochs} epochs)..."):
+                        model, x_scaler, y_scaler, metrik_train, metrik_test = gru.train_gru(
+                            X, m, y, train_ratio=train_ratio / 100, lookback=lookback,
+                            hidden_size=hidden_size, epochs=epochs, learning_rate=learning_rate,
+                        )
+
+                    bundle_bytes = gru.serialize_bundle(model, x_scaler, y_scaler, lookback, hidden_size)
+
+                    st.session_state["update_gru_result"] = {
+                        "nama_model": nama_model_baru, "bundle_bytes": bundle_bytes,
+                        "metrik_train": metrik_train, "metrik_test": metrik_test,
+                        "hyperparameter": {"lookback": lookback, "hidden_size": hidden_size, "epochs": epochs,
+                                            "learning_rate": learning_rate, "train_ratio": train_ratio},
+                        "kecamatan": nama_kec_update,
+                        "model_lama_id": model_acuan["model_id"],
+                    }
+                except Exception as e:
+                    st.error(f"Terjadi kesalahan saat melatih ulang: {e}")
+
+        if "update_gru_result" in st.session_state:
+            r = st.session_state["update_gru_result"]
+            st.markdown("**Hasil evaluasi model baru vs. model lama**")
+
+            model_lama = next((m for m in daftar_model if m["model_id"] == r["model_lama_id"]), None)
+            metrik_lama = (model_lama.get("metrik_training") or {}).get("test") if model_lama else None
+
+            def _fmt(val):
+                return f"{val:.3f}" if isinstance(val, (int, float)) else "–"
+
+            colA, colB = st.columns(2)
+            with colA:
+                st.markdown("*Model lama (test)*")
+                if metrik_lama:
+                    st.metric("MAE", _fmt(metrik_lama.get("mae")))
+                    st.metric("RMSE", _fmt(metrik_lama.get("rmse")))
+                    st.metric("R²", _fmt(metrik_lama.get("r2")))
+                else:
+                    st.caption("Tidak ada metrik tersimpan untuk model lama.")
+            with colB:
+                st.markdown("*Model baru (test)*")
+                mt = r["metrik_test"]
+                if mt:
+                    st.metric("MAE", _fmt(mt.get("mae")))
+                    st.metric("RMSE", _fmt(mt.get("rmse")))
+                    st.metric("R²", _fmt(mt.get("r2")))
+
+            st.caption("Bandingkan metrik di atas sebelum memutuskan. Menyimpan model baru TIDAK menghapus model lama — keduanya tetap tersimpan dan bisa dipilih manual di modul Prediksi maupun Train/Evaluate Infiltration Model.")
+
+            if st.button("Simpan Model Baru ke Database", type="primary", key="confirm_save_update"):
+                try:
+                    new_id = db.save_model_to_db(
+                        nama_model=r["nama_model"], jenis_model="GRU", file_bytes=r["bundle_bytes"],
+                        hyperparameter=gru.sanitize_json(r["hyperparameter"]),
+                        metrik_training=gru.sanitize_json({"train": r["metrik_train"], "test": r["metrik_test"]}),
+                        sumber_dataset=", ".join(r["kecamatan"]),
+                    )
+                    st.success(f"Model baru '{r['nama_model']}' tersimpan dengan model_id={new_id}. Pilih model ini di tab Prediksi untuk memakainya.")
+                    del st.session_state["update_gru_result"]
+                except Exception as e:
+                    st.error(f"Gagal menyimpan model ke database: {e}")

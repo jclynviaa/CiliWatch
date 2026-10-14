@@ -1,0 +1,152 @@
+import streamlit as st
+from style import page_header, placeholder_content, confusion_matrix_png
+from model_store import (
+    model_picker, render_model_info, append_eval_history, read_eval_history,
+)
+
+page_header(
+    "Evaluate Classification Model",
+    "Menguji performa model SVM terhadap data uji baru menggunakan confusion matrix, accuracy, precision, recall, dan F1-score.",
+)
+
+st.warning("Akses ke modul ini dibatasi — evaluasi memerlukan data ground truth.")
+st.caption(
+    "Pilih model yang akan diuji, lalu unggah data uji berupa 4 indeks spektral "
+    "(NDVI, MNDWI, EVI, ENDISI) beserta LABEL asli — data yang belum pernah dipakai training. "
+    "Evaluasi model GRU dilakukan di modul Evaluate Infiltration Model (MAE, RMSE, MAPE, R²)."
+)
+
+FEATURES = ["NDVI", "MNDWI", "EVI", "ENDISI"]
+CLASSES = ["Pervious", "Half-Pervious", "Impervious"]
+
+col1, col2 = st.columns(2)
+with col1:
+    handle = model_picker("eval_svm")
+with col2:
+    test_file = st.file_uploader(
+        "Upload Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)",
+        type=["parquet", "csv"],
+        key="eval_svm_data",
+    )
+
+if st.button("Evaluasi Model", type="primary"):
+    if handle is None or test_file is None:
+        st.error("Pilih model dan unggah data uji terlebih dahulu.")
+    else:
+        try:
+            import time
+            import datetime
+            import numpy as np
+            import pandas as pd
+            from sklearn.metrics import (
+                confusion_matrix, accuracy_score, precision_score,
+                recall_score, f1_score,
+            )
+
+            t0 = time.perf_counter()
+            bundle = handle.load()
+            clf, scaler = bundle["model"], bundle["scaler"]
+
+            df = pd.read_csv(test_file) if test_file.name.endswith(".csv") else pd.read_parquet(test_file)
+            kolom_hilang = [c for c in FEATURES + ["LABEL"] if c not in df.columns]
+            if kolom_hilang:
+                st.error(f"Kolom berikut tidak ada di data uji: {', '.join(kolom_hilang)}.")
+                st.stop()
+
+            y_test = df["LABEL"].to_numpy()
+            tak_dikenal = sorted(set(np.unique(y_test)) - set(CLASSES))
+            if tak_dikenal:
+                st.warning(f"Label berikut tidak dikenali dan tidak masuk perhitungan confusion matrix: {', '.join(map(str, tak_dikenal))}.")
+
+            X_test = scaler.transform(df[FEATURES].to_numpy())
+            y_pred = clf.predict(X_test)
+            durasi = time.perf_counter() - t0
+
+            acc = float(accuracy_score(y_test, y_pred))
+            prec = float(precision_score(y_test, y_pred, average="macro", zero_division=0))
+            rec = float(recall_score(y_test, y_pred, average="macro", zero_division=0))
+            f1 = float(f1_score(y_test, y_pred, average="macro", zero_division=0))
+            cm = confusion_matrix(y_test, y_pred, labels=CLASSES)
+            waktu = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            st.session_state["eval_svm_result"] = {
+                "waktu": waktu,
+                "model": handle.name,
+                "data_uji": test_file.name,
+                "n_data": len(df),
+                "durasi": durasi,
+                "accuracy": acc,
+                "precision": prec,
+                "recall": rec,
+                "f1": f1,
+                "confusion_matrix": cm.tolist(),
+                "cm_png": confusion_matrix_png(cm, CLASSES),
+            }
+
+            append_eval_history({
+                "Waktu": waktu,
+                "Model": handle.name,
+                "Data Uji": test_file.name,
+                "Jumlah Data": len(df),
+                "Accuracy": round(acc, 4),
+                "Precision": round(prec, 4),
+                "Recall": round(rec, 4),
+                "F1-score": round(f1, 4),
+                "Durasi (detik)": round(durasi, 2),
+            })
+
+        except ImportError as e:
+            st.error(f"Library belum lengkap ({e}). Jalankan: `pip install joblib pandas scikit-learn pyarrow`.")
+        except Exception as e:
+            st.error(f"Terjadi kesalahan: {e}")
+
+tab_hasil, tab_info, tab_history = st.tabs(["Hasil Evaluasi", "Model Information", "History"])
+
+# --- Hasil evaluasi terakhir (tetap ada walau pindah halaman & balik lagi) ---
+with tab_hasil:
+    if "eval_svm_result" in st.session_state:
+        import pandas as pd
+
+        r = st.session_state["eval_svm_result"]
+        st.success(
+            f"Model '{r['model']}' diuji dengan '{r['data_uji']}' ({r['n_data']:,} data) "
+            f"pada {r['waktu']} — selesai dalam {r['durasi']:.2f} detik."
+        )
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Accuracy", f"{r['accuracy']:.3f}")
+        m2.metric("Precision (macro)", f"{r['precision']:.3f}")
+        m3.metric("Recall (macro)", f"{r['recall']:.3f}")
+        m4.metric("F1-score (macro)", f"{r['f1']:.3f}")
+
+        st.write("**Confusion Matrix**")
+        st.image(r.get("cm_png") or confusion_matrix_png(r["confusion_matrix"], CLASSES), width=520)
+        with st.expander("Lihat dalam bentuk tabel"):
+            st.dataframe(
+                pd.DataFrame(
+                    r["confusion_matrix"],
+                    index=[f"Aktual: {c}" for c in CLASSES],
+                    columns=[f"Prediksi: {c}" for c in CLASSES],
+                )
+            )
+    else:
+        placeholder_content("Pilih model dan data uji, lalu klik \"Evaluasi Model\" — hasilnya tampil di sini.")
+
+# --- Informasi model yang sedang dipilih ---
+with tab_info:
+    if handle is None:
+        placeholder_content("Pilih model di atas untuk melihat informasinya.")
+    else:
+        st.write(f"**Model:** {handle.name}")
+        try:
+            render_model_info(handle.info())
+        except Exception as e:
+            st.error(f"Informasi model tidak bisa ditampilkan: {e}")
+
+# --- Riwayat semua evaluasi ---
+with tab_history:
+    riwayat = read_eval_history()
+    if riwayat is None or riwayat.empty:
+        placeholder_content("Belum ada riwayat evaluasi.")
+    else:
+        st.dataframe(riwayat, width="stretch")

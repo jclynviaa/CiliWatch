@@ -1,0 +1,238 @@
+"""Penyimpanan & pemilihan model terlatih.
+
+Model SVM disimpan otomatis di folder `models/classification/` (sejajar dengan MyApp.py):
+  - <nama>.joblib : bundle berisi model, scaler, dan metadata pelatihan
+  - <nama>.json   : salinan metadata (dibaca cepat untuk daftar model & Model Information)
+"""
+import datetime
+import json
+import re
+from pathlib import Path
+
+import joblib
+import streamlit as st
+
+BASE_DIR = Path(__file__).resolve().parent
+MODELS_DIR = BASE_DIR / "models" / "classification"
+EVAL_HISTORY_PATH = BASE_DIR / "evaluation_history.csv"
+
+EVAL_HISTORY_COLUMNS = [
+    "Waktu", "Model", "Data Uji", "Jumlah Data",
+    "Accuracy", "Precision", "Recall", "F1-score", "Durasi (detik)",
+]
+
+
+# ============================================================
+# Simpan & baca model
+# ============================================================
+
+def _safe_name(name):
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(name).strip()).strip("._")
+    return name or "model"
+
+
+def save_model(name, bundle, meta):
+    """Simpan model + metadata. Kalau nama sudah dipakai, otomatis diberi akhiran _2, _3, ...
+
+    Return: (nama_final, bundle_dengan_meta)
+    """
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    base = _safe_name(name)
+    final, i = base, 2
+    while (MODELS_DIR / f"{final}.joblib").exists():
+        final = f"{base}_{i}"
+        i += 1
+
+    meta = dict(meta, nama=final)
+    bundle = dict(bundle, meta=meta)
+    joblib.dump(bundle, MODELS_DIR / f"{final}.joblib")
+    (MODELS_DIR / f"{final}.json").write_text(
+        json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    return final, bundle
+
+
+def list_models():
+    """Daftar model tersimpan, yang terbaru di atas."""
+    if not MODELS_DIR.exists():
+        return []
+    items = []
+    for p in MODELS_DIR.glob("*.joblib"):
+        meta = None
+        meta_path = p.with_suffix(".json")
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except Exception:
+                meta = None
+        items.append({"name": p.stem, "path": p, "meta": meta, "mtime": p.stat().st_mtime})
+    items.sort(key=lambda m: m["mtime"], reverse=True)
+    return items
+
+
+def basic_meta(bundle):
+    """Metadata minimal yang bisa dibaca langsung dari model (untuk model lama tanpa metadata)."""
+    clf = bundle["model"]
+    gamma_nilai = getattr(clf, "_gamma", None)
+    return {
+        "metode": "SVM (kernel RBF)",
+        "C": float(clf.C),
+        "gamma_nilai": float(gamma_nilai) if isinstance(gamma_nilai, (int, float)) else None,
+        "kelas": [str(c) for c in clf.classes_],
+        "n_support": {str(c): int(n) for c, n in zip(clf.classes_, clf.n_support_)},
+    }
+
+
+class ModelHandle:
+    """Pegangan ke model terpilih (dari daftar tersimpan atau file upload)."""
+
+    def __init__(self, name, meta, path=None, bundle=None):
+        self.name = name
+        self.meta = meta
+        self._path = path
+        self._bundle = bundle
+
+    def load(self):
+        if self._bundle is None:
+            self._bundle = joblib.load(self._path)
+        return self._bundle
+
+    def info(self):
+        """Metadata lengkap bila ada; kalau tidak, metadata minimal dari model."""
+        return self.meta or basic_meta(self.load())
+
+
+def model_picker(key, label="Model SVM terlatih"):
+    """Widget pemilih model. Return ModelHandle, atau None kalau belum ada yang dipilih."""
+    stored = list_models()
+
+    if stored:
+        source = st.radio(
+            "Sumber model", ["Model tersimpan", "Upload file (.joblib)"],
+            horizontal=True, key=f"{key}_source",
+        )
+    else:
+        source = "Upload file (.joblib)"
+        st.info("Belum ada model tersimpan. Latih model di halaman Train Classification Model, atau upload file model.")
+
+    if source == "Model tersimpan":
+        def _label(m):
+            waktu = (m["meta"] or {}).get("waktu") or datetime.datetime.fromtimestamp(m["mtime"]).strftime("%Y-%m-%d %H:%M")
+            return f"{m['name']}  ({waktu})"
+
+        by_name = {m["name"]: m for m in stored}
+        name = st.selectbox(label, list(by_name), format_func=lambda n: _label(by_name[n]), key=f"{key}_stored")
+        m = by_name[name]
+        return ModelHandle(m["name"], m["meta"], path=m["path"])
+
+    up = st.file_uploader(label, type=["joblib", "pkl"], key=f"{key}_upload")
+    if up is None:
+        return None
+    try:
+        bundle = joblib.load(up)
+        if not isinstance(bundle, dict) or "model" not in bundle or "scaler" not in bundle:
+            raise ValueError("isi file bukan bundle model + scaler dari halaman Train Classification Model")
+    except Exception as e:
+        st.error(f"File model tidak bisa dibaca: {e}")
+        return None
+    return ModelHandle(up.name, bundle.get("meta"), bundle=bundle)
+
+
+# ============================================================
+# Tampilan Model Information
+# ============================================================
+
+def render_model_info(meta):
+    import pandas as pd
+
+    if not meta:
+        st.info("Informasi pelatihan tidak tersedia untuk model ini.")
+        return
+
+    # --- Metode & parameter ---
+    st.write("**Metode & Parameter**")
+    rows = []
+
+    def add(item, value):
+        if value not in (None, "", []):
+            rows.append({"Item": item, "Nilai": str(value)})
+
+    add("Metode", meta.get("metode"))
+    add("C", meta.get("C"))
+
+    gamma_set, gamma_val = meta.get("gamma_setting"), meta.get("gamma_nilai")
+    if gamma_set is not None:
+        teks = str(gamma_set)
+        if isinstance(gamma_val, (int, float)):
+            teks += f" (nilai efektif {gamma_val:.6g})"
+        add("Gamma", teks)
+    elif isinstance(gamma_val, (int, float)):
+        add("Gamma", f"{gamma_val:.6g}")
+
+    add("Fitur", ", ".join(meta.get("fitur", [])))
+    add("Dilatih pada", meta.get("waktu"))
+    if meta.get("durasi_training_detik") is not None:
+        add("Durasi training", f"{meta['durasi_training_detik']:.1f} detik")
+    add("Sumber dataset", meta.get("sumber_dataset"))
+    add("Maks. sampel per kelas", meta.get("sampel_per_kelas_maks"))
+    if meta.get("train_ratio") is not None:
+        add("Rasio train : test", f"{meta['train_ratio']} : {100 - meta['train_ratio']}")
+
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+    # --- Data per kelas & support vector ---
+    n_train, n_test, n_sv = meta.get("n_train"), meta.get("n_test"), meta.get("n_support")
+    if n_train or n_test or n_sv:
+        st.write("**Data Latih & Support Vector per Kelas**")
+        kelas = meta.get("kelas") or list((n_train or n_test or n_sv).keys())
+        tabel = []
+        for c in kelas:
+            baris = {"Kelas": c}
+            if n_train:
+                baris["Data Train"] = n_train.get(c)
+            if n_test:
+                baris["Data Test"] = n_test.get(c)
+            if n_sv:
+                baris["Support Vector"] = n_sv.get(c)
+            tabel.append(baris)
+        st.dataframe(pd.DataFrame(tabel), hide_index=True, width="stretch")
+
+    # --- Benchmark performa ---
+    m_train, m_test = meta.get("metrik_train"), meta.get("metrik_test")
+    if m_train or m_test:
+        st.write("**Performa Saat Pelatihan (Benchmark)**")
+        nama = {"accuracy": "Accuracy", "precision": "Precision (macro)", "recall": "Recall (macro)", "f1": "F1-score (macro)"}
+        tabel = []
+        for k, label in nama.items():
+            baris = {"Metrik": label}
+            if m_train:
+                baris["Train"] = round(m_train.get(k, float("nan")), 4)
+            if m_test:
+                baris["Test"] = round(m_test.get(k, float("nan")), 4)
+            tabel.append(baris)
+        st.dataframe(pd.DataFrame(tabel), hide_index=True, width="stretch")
+        st.caption("Gunakan sebagai tolok ukur: hasil evaluasi pada data baru yang jauh lebih rendah dari nilai Test di atas menandakan model perlu dilatih ulang.")
+
+
+# ============================================================
+# Riwayat evaluasi
+# ============================================================
+
+def append_eval_history(row):
+    import pandas as pd
+
+    df = pd.DataFrame([row], columns=EVAL_HISTORY_COLUMNS)
+    if EVAL_HISTORY_PATH.exists():
+        df.to_csv(EVAL_HISTORY_PATH, mode="a", header=False, index=False)
+    else:
+        df.to_csv(EVAL_HISTORY_PATH, index=False)
+
+
+def read_eval_history():
+    import pandas as pd
+
+    if not EVAL_HISTORY_PATH.exists():
+        return None
+    df = pd.read_csv(EVAL_HISTORY_PATH)
+    return df.sort_values("Waktu", ascending=False).reset_index(drop=True)
