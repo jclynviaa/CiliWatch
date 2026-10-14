@@ -1,3 +1,6 @@
+import datetime as dt
+from pathlib import Path
+
 import streamlit as st
 from style import page_header, placeholder_content
 import db
@@ -9,129 +12,231 @@ page_header(
 )
 
 st.caption(
-    "Model GRU dievaluasi terhadap deret waktu hasil klasifikasi tutupan lahan satu kecamatan yang tersimpan "
-    "di database. Nilai aktual yang dibandingkan adalah S (Potential Maximum Retention, mm) hasil CN komposit "
-    "pada tiap periode."
+    "Pilih model GRU yang akan diuji, lalu pilih kecamatan sebagai data uji. Data uji diambil dari deret waktu "
+    "hasil klasifikasi tutupan lahan yang tersimpan di database; nilai aktual yang dibandingkan adalah S "
+    "(Potential Maximum Retention, mm) tiap periode. Evaluasi model SVM dilakukan di modul Evaluate "
+    "Classification Model."
 )
 
-tab_eval, tab_history = st.tabs(["Evaluasi", "History"])
+EVAL_HISTORY_PATH = Path(__file__).resolve().parent / "evaluation_history_gru.csv"
+EVAL_HISTORY_COLUMNS = [
+    "Waktu", "Model", "Kecamatan", "Jumlah Data", "MAE", "RMSE", "MAPE (%)", "R2", "Durasi (detik)",
+]
 
-with tab_eval:
-    try:
-        models = db.list_models_db(jenis_model="GRU")
-        daftar_kec = db.list_kecamatan()
-    except Exception as e:
-        models, daftar_kec = [], []
-        st.error(f"Tidak dapat terhubung ke database: {e}")
+try:
+    models = db.list_models_db(jenis_model="GRU")
+    daftar_kec = db.list_kecamatan()
+except Exception as e:
+    models, daftar_kec = [], []
+    st.error(f"Tidak dapat terhubung ke database: {e}")
 
+# ------------------------------------------------------------
+# Input: model (kiri) + data uji (kanan) — sama seperti Evaluate Classification Model
+# ------------------------------------------------------------
+col1, col2 = st.columns(2)
+
+model_id_terpilih = None
+uploaded = None
+model_label = None
+with col1:
     sumber = st.radio(
-        "Sumber model", ["Model tersimpan (database)", "Upload file (.joblib)"],
+        "Sumber model", ["Model tersimpan", "Upload file (.joblib)"],
         horizontal=True, key="eval_gru_sumber",
     ) if models else "Upload file (.joblib)"
 
-    model_id_terpilih = None
-    uploaded = None
-    if sumber == "Model tersimpan (database)":
-        pilihan = {f"{m['nama_model']} (ID {m['model_id']}, dilatih {m['tanggal_dilatih']})": m["model_id"] for m in models}
-        label = st.selectbox("Pilih Model GRU", options=list(pilihan.keys()), key="eval_gru_pilih")
-        model_id_terpilih = pilihan.get(label)
-    else:
-        uploaded = st.file_uploader("Upload Model GRU Terlatih (.joblib)", type=["joblib"], key="eval_gru_upload")
+    if not models:
+        st.info("Belum ada model GRU tersimpan. Latih model di halaman Train Infiltration Model, atau upload file model.")
 
+    if sumber == "Model tersimpan":
+        pilihan = {
+            f"{m['nama_model']}  (ID {m['model_id']}, dilatih {str(m['tanggal_dilatih'])[:19]})": m
+            for m in models
+        }
+        label = st.selectbox("Model GRU terlatih", options=list(pilihan.keys()), key="eval_gru_pilih")
+        model_id_terpilih = pilihan[label]["model_id"]
+        model_label = pilihan[label]["nama_model"]
+    else:
+        uploaded = st.file_uploader("Model GRU terlatih (.joblib)", type=["joblib"], key="eval_gru_upload")
+        model_label = uploaded.name if uploaded else None
+
+with col2:
     nama_kec_eval = st.selectbox(
-        "Kecamatan untuk data uji", options=[k["nama_kecamatan"] for k in daftar_kec] if daftar_kec else [],
+        "Kecamatan untuk data uji (riwayat klasifikasi dari database)",
+        options=[k["nama_kecamatan"] for k in daftar_kec] if daftar_kec else [],
         key="eval_gru_kecamatan",
     ) if daftar_kec else None
+    if not daftar_kec:
+        st.info("Belum ada data riwayat klasifikasi di database.")
 
-    if st.button("Evaluasi Model", type="primary"):
-        if sumber == "Model tersimpan (database)" and model_id_terpilih is None:
-            st.error("Pilih model terlebih dahulu.")
-        elif sumber == "Upload file (.joblib)" and uploaded is None:
-            st.error("Upload file model terlebih dahulu.")
-        elif not nama_kec_eval:
-            st.error("Pilih kecamatan untuk data uji.")
-        else:
+# ------------------------------------------------------------
+# Proses evaluasi
+# ------------------------------------------------------------
+if st.button("Evaluasi Model", type="primary"):
+    if sumber == "Model tersimpan" and model_id_terpilih is None:
+        st.error("Pilih model terlebih dahulu.")
+    elif sumber != "Model tersimpan" and uploaded is None:
+        st.error("Upload file model terlebih dahulu.")
+    elif not nama_kec_eval:
+        st.error("Pilih kecamatan untuk data uji.")
+    else:
+        try:
+            import time
+            import numpy as np
+            import pandas as pd
+            from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+
+            t0 = time.perf_counter()
+
+            with st.spinner("Memuat model..."):
+                if model_id_terpilih is not None:
+                    bundle_bytes = db.load_model_from_db(model_id_terpilih)
+                else:
+                    bundle_bytes = uploaded.getvalue()
+                loaded = gru.deserialize_bundle(bundle_bytes)
+
+            kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec_eval)
+            hist = db.get_klasifikasi_history(kec["kecamatan_id"])
+            X, m, y, tanggal_target = gru.build_sequences(hist, lookback=loaded["lookback"])
+
+            if len(X) == 0:
+                st.error(
+                    f"Data historis kecamatan ini tidak cukup untuk lookback={loaded['lookback']} "
+                    f"(tersedia {len(hist)} periode)."
+                )
+                st.stop()
+
+            X_s = loaded["x_scaler"].transform(X.reshape(-1, X.shape[-1])).reshape(X.shape)
+            pred_s = loaded["model"].predict([X_s, m], verbose=0).ravel()
+            pred = loaded["y_scaler"].inverse_transform(pred_s.reshape(-1, 1)).ravel()
+
+            mae = float(mean_absolute_error(y, pred))
+            rmse = float(mean_squared_error(y, pred) ** 0.5)
+            r2 = float(r2_score(y, pred)) if len(y) > 1 else float("nan")
+            mape = float(np.mean(np.abs((y - pred) / np.where(y == 0, 1e-6, y))) * 100)
+            durasi = time.perf_counter() - t0
+            waktu = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+            st.session_state["eval_gru_result"] = {
+                "waktu": waktu, "model": model_label, "kecamatan": nama_kec_eval,
+                "n": len(X), "durasi": durasi,
+                "mae": mae, "rmse": rmse, "mape": mape, "r2": r2,
+                "tanggal_target": [str(t) for t in tanggal_target],
+                "y_actual": [float(v) for v in y], "y_pred": [float(v) for v in pred],
+            }
+
+            # Riwayat evaluasi (file CSV lokal, seperti Evaluate Classification Model)
             try:
-                import time
-                t0 = time.time()
+                baris = pd.DataFrame([{
+                    "Waktu": waktu, "Model": model_label, "Kecamatan": nama_kec_eval,
+                    "Jumlah Data": len(X), "MAE": round(mae, 3), "RMSE": round(rmse, 3),
+                    "MAPE (%)": round(mape, 2), "R2": round(r2, 3) if r2 == r2 else None,
+                    "Durasi (detik)": round(durasi, 2),
+                }], columns=EVAL_HISTORY_COLUMNS)
+                if EVAL_HISTORY_PATH.exists():
+                    baris.to_csv(EVAL_HISTORY_PATH, mode="a", header=False, index=False)
+                else:
+                    baris.to_csv(EVAL_HISTORY_PATH, index=False)
+            except Exception:
+                pass
 
-                with st.spinner("Memuat model..."):
-                    if model_id_terpilih is not None:
-                        bundle_bytes = db.load_model_from_db(model_id_terpilih)
-                    else:
-                        bundle_bytes = uploaded.read()
-                    loaded = gru.deserialize_bundle(bundle_bytes)
-
-                kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec_eval)
-                hist = db.get_klasifikasi_history(kec["kecamatan_id"])
-                X, m, y, tanggal_target = gru.build_sequences(hist, lookback=loaded["lookback"])
-
-                if len(X) == 0:
-                    st.error(
-                        f"Data historis kecamatan ini tidak cukup untuk lookback={loaded['lookback']} "
-                        f"(tersedia {len(hist)} periode)."
-                    )
-                    st.stop()
-
-                import numpy as np
-                from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-
-                X_s = loaded["x_scaler"].transform(X.reshape(-1, X.shape[-1])).reshape(X.shape)
-                pred_s = loaded["model"].predict([X_s, m], verbose=0).ravel()
-                pred = loaded["y_scaler"].inverse_transform(pred_s.reshape(-1, 1)).ravel()
-
-                mae = mean_absolute_error(y, pred)
-                rmse = mean_squared_error(y, pred) ** 0.5
-                r2 = r2_score(y, pred) if len(y) > 1 else float("nan")
-                mape = float(np.mean(np.abs((y - pred) / np.where(y == 0, 1e-6, y))) * 100)
-                durasi = time.time() - t0
-
-                st.session_state["eval_gru_result"] = {
-                    "mae": mae, "rmse": rmse, "mape": mape, "r2": r2, "n": len(X),
-                    "kecamatan": nama_kec_eval, "tanggal_target": tanggal_target,
-                    "y_actual": y.tolist(), "y_pred": pred.tolist(),
-                }
-
+            # Catat juga ke tabel Pengujian di database (hanya untuk model dari database)
+            if model_id_terpilih is not None:
                 try:
-                    import datetime as dt
-                    log = {
-                        "Waktu": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "Model": f"ID {model_id_terpilih}" if model_id_terpilih else "Upload",
-                        "Kecamatan": nama_kec_eval, "Jumlah Data": len(X),
-                        "MAE": round(mae, 3), "RMSE": round(rmse, 3),
-                        "MAPE": round(mape, 2), "R2": round(r2, 3),
-                        "Durasi (detik)": round(durasi, 2),
-                    }
-                    if model_id_terpilih is not None:
-                        db.save_pengujian(
-                            model_id=model_id_terpilih, accuracy=None, precision=None, recall=None,
-                            f1_score=None, jumlah_data=len(X), durasi_detik=durasi,
-                            kecamatan_id=kec["kecamatan_id"],
-                        )
+                    db.save_pengujian(
+                        model_id=model_id_terpilih, accuracy=None, precision=None, recall=None,
+                        f1_score=None, jumlah_data=len(X), durasi_detik=durasi,
+                        kecamatan_id=kec["kecamatan_id"],
+                    )
                 except Exception:
                     pass
 
-            except Exception as e:
-                st.error(f"Terjadi kesalahan saat evaluasi: {e}")
+        except ImportError as e:
+            st.error(f"Library belum lengkap ({e}). Jalankan: `pip install tensorflow scikit-learn pandas numpy`.")
+        except Exception as e:
+            st.error(f"Terjadi kesalahan saat evaluasi: {e}")
 
+# ------------------------------------------------------------
+# Tab hasil / informasi / riwayat
+# ------------------------------------------------------------
+tab_hasil, tab_info, tab_history = st.tabs(["Hasil Evaluasi", "Model Information", "History"])
+
+with tab_hasil:
     if "eval_gru_result" in st.session_state:
+        import pandas as pd
+
         r = st.session_state["eval_gru_result"]
-        st.success(f"Evaluasi selesai — {r['n']} periode di kecamatan {r['kecamatan']}.")
+        st.success(
+            f"Model '{r['model']}' diuji dengan data kecamatan {r['kecamatan']} ({r['n']} periode) "
+            f"pada {r['waktu']} — selesai dalam {r['durasi']:.2f} detik."
+        )
+
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("MAE (mm)", f"{r['mae']:.3f}")
         m2.metric("RMSE (mm)", f"{r['rmse']:.3f}")
         m3.metric("MAPE", f"{r['mape']:.2f}%")
-        m4.metric("R²", f"{r['r2']:.3f}")
+        m4.metric("R²", f"{r['r2']:.3f}" if r["r2"] == r["r2"] else "–")
+        if r["n"] < 3:
+            st.caption("Data uji masih sedikit, sehingga metrik (terutama R²) belum stabil.")
 
-        import pandas as pd
         df_bandingkan = pd.DataFrame({
-            "Tanggal": r["tanggal_target"], "S Aktual (mm)": r["y_actual"], "S Prediksi (mm)": r["y_pred"],
+            "Tanggal": pd.to_datetime(r["tanggal_target"]),
+            "S Aktual (mm)": r["y_actual"],
+            "S Prediksi (mm)": r["y_pred"],
         })
-        st.dataframe(df_bandingkan, width='stretch')
-        st.line_chart(df_bandingkan.set_index("Tanggal"))
+
+        st.write("**Perbandingan S Aktual vs Prediksi**")
+        import altair as alt
+
+        long = df_bandingkan.melt("Tanggal", var_name="Jenis", value_name="S (mm)")
+        chart = (
+            alt.Chart(long)
+            .mark_line(point=True)
+            .encode(
+                x=alt.X("Tanggal:T", title="Periode"),
+                y=alt.Y("S (mm):Q", title="S (mm)", scale=alt.Scale(zero=False)),
+                color=alt.Color("Jenis:N", title="Sumber"),
+                tooltip=["Tanggal:T", "Jenis:N", "S (mm):Q"],
+            )
+            .interactive()
+        )
+        st.altair_chart(chart, use_container_width=True)
+
+        with st.expander("Lihat dalam bentuk tabel"):
+            tabel = df_bandingkan.copy()
+            tabel["Tanggal"] = tabel["Tanggal"].dt.strftime("%Y-%m-%d")
+            tabel["Selisih (mm)"] = (tabel["S Prediksi (mm)"] - tabel["S Aktual (mm)"]).round(4)
+            st.dataframe(tabel, hide_index=True, width="stretch")
+    else:
+        placeholder_content("Pilih model dan kecamatan, lalu klik \"Evaluasi Model\" — hasilnya tampil di sini.")
+
+with tab_info:
+    _info = None
+    try:
+        if model_id_terpilih is not None:
+            _info = next((m for m in models if m["model_id"] == model_id_terpilih), None)
+        elif uploaded is not None:
+            _b = gru.deserialize_bundle(uploaded.getvalue())
+            _info = {
+                "nama_model": uploaded.name,
+                "hyperparameter": {"lookback": _b.get("lookback"), "hidden_size": _b.get("hidden_size")},
+            }
+    except Exception as e:
+        st.warning(f"Informasi model tidak bisa dibaca: {e}")
+    if _info is None:
+        placeholder_content("Pilih model di atas untuk melihat informasinya.")
+        gru.render_gru_info(None)
+    else:
+        st.write(f"**Model:** {_info.get('nama_model')}")
+        gru.render_gru_info(_info)
 
 with tab_history:
-    placeholder_content(
-        "Riwayat pengujian model GRU tersimpan di tabel Pengujian pada database (sama seperti Evaluate "
-        "Classification Model). Tambahkan tampilan tabel di sini bila dibutuhkan."
-    )
+    import pandas as pd
+
+    if EVAL_HISTORY_PATH.exists():
+        riwayat = pd.read_csv(EVAL_HISTORY_PATH)
+        if riwayat.empty:
+            placeholder_content("Belum ada riwayat evaluasi.")
+        else:
+            st.dataframe(riwayat.sort_values("Waktu", ascending=False).reset_index(drop=True), width="stretch")
+    else:
+        placeholder_content("Belum ada riwayat evaluasi.")

@@ -400,6 +400,12 @@ def get_klasifikasi_history(kecamatan_id: int, limit: int | None = None) -> list
             "persen_impervious": k.persen_impervious,
             "cn_komposit": k.cn_komposit,
             "s_mm": k.s_mm,
+            "luas_pervious_km2": k.luas_pervious_km2,
+            "luas_half_pervious_km2": k.luas_half_pervious_km2,
+            "luas_impervious_km2": k.luas_impervious_km2,
+            "water_content_pervious_km2": k.water_content_pervious_km2,
+            "water_content_half_pervious_km2": k.water_content_half_pervious_km2,
+            "water_content_impervious_km2": k.water_content_impervious_km2,
         } for k, tgl in rows]
 
 

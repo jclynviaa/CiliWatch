@@ -263,3 +263,104 @@ def sanitize_json(obj):
     if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
         return None
     return obj
+
+
+# ============================================================
+# TAMPILAN MODEL INFORMATION (dipakai di halaman Evaluate Infiltration Model)
+# ============================================================
+
+def render_gru_info(info: dict | None = None):
+    """Penjelasan GRU + rumus, plus ringkasan parameter model terpilih.
+
+    info (opsional): {"nama_model", "tanggal_dilatih", "hyperparameter": {...},
+                      "metrik_training": {"train": {...}, "test": {...}}, "sumber_dataset"}
+    Tanpa expander, jadi aman dipanggil dari dalam expander.
+    """
+    import pandas as pd
+    import streamlit as st
+
+    info = info or {}
+    st.markdown("#### Tentang Metode: Gated Recurrent Unit (GRU)")
+    st.markdown(
+        "**GRU** adalah jenis *recurrent neural network* untuk data berurutan (deret waktu). Ia membaca "
+        "beberapa periode sebelumnya secara berurutan sambil membawa *hidden state* sebagai 'ingatan', lalu "
+        "dipakai untuk memprediksi periode berikutnya. GRU memakai dua gerbang — **update gate** dan "
+        "**reset gate** — untuk memutuskan informasi lama mana yang dipertahankan atau dilupakan. Pada sistem "
+        "ini, GRU memprediksi nilai **S (infiltrasi, mm)** satu periode ke depan dari riwayat hasil "
+        "klasifikasi tutupan lahan."
+    )
+
+    st.markdown("**1. Persamaan GRU pada tiap langkah waktu t**")
+    st.latex(r"z_t = \sigma\big(W_z x_t + U_z h_{t-1} + b_z\big)\quad\text{(update gate)}")
+    st.latex(r"r_t = \sigma\big(W_r x_t + U_r h_{t-1} + b_r\big)\quad\text{(reset gate)}")
+    st.latex(r"\tilde{h}_t = \tanh\big(W_h x_t + U_h (r_t \odot h_{t-1}) + b_h\big)\quad\text{(kandidat state)}")
+    st.latex(r"h_t = (1 - z_t)\odot h_{t-1} + z_t \odot \tilde{h}_t")
+    st.caption(
+        "x_t = fitur periode ke-t, h_t = hidden state, σ = sigmoid, ⊙ = perkalian elemen. "
+        "Jumlah elemen h_t adalah **hidden size**."
+    )
+
+    st.markdown("**2. Arsitektur model di sistem ini**")
+    st.markdown(
+        "- **Input sekuens**: `lookback` periode terakhir × 4 fitur (%Pervious, %Half-Pervious, %Impervious, CN komposit).\n"
+        "- **Lapisan GRU** (`hidden size` unit) → menghasilkan hidden state terakhir.\n"
+        "- **Digabung** dengan penanda bulan periode target: sin dan cos bulan.\n"
+        "- **Dense (1 unit)** → nilai S yang diprediksi.\n"
+        "- Dilatih dengan loss **MSE** dan optimizer **Adam**."
+    )
+    st.latex(r"\sin\!\Big(\frac{2\pi\,m}{12}\Big),\ \cos\!\Big(\frac{2\pi\,m}{12}\Big)\qquad m=\text{bulan periode target}")
+    st.latex(r"\hat{S}_{t+1} = W_o\,[\,h_t\ ;\ \sin,\cos\,] + b_o")
+
+    st.markdown("**3. Standardisasi data (Z-score)**")
+    st.latex(r"z = \frac{x-\mu}{\sigma}")
+    st.caption("μ dan σ dihitung dari data latih saja, lalu dipakai juga untuk data uji dan prediksi.")
+
+    st.markdown("**4. Nilai yang diprediksi: S (Potential Maximum Retention)**")
+    st.latex(r"CN_{komposit} = \frac{\sum_i \%luas_i \times CN_i}{100}\qquad S = \frac{25400}{CN_{komposit}} - 254")
+    st.caption("CN per kelas (HSG kelas C): Pervious = 74, Half-Pervious = 85, Impervious = 98. S makin kecil berarti lahan makin kedap.")
+
+    st.markdown("**5. Metrik evaluasi**")
+    st.latex(r"MAE = \frac{1}{n}\sum_{i=1}^{n}|y_i-\hat{y}_i|\qquad RMSE = \sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat{y}_i)^2}")
+    st.latex(r"MAPE = \frac{100\%}{n}\sum_{i=1}^{n}\left|\frac{y_i-\hat{y}_i}{y_i}\right|\qquad R^2 = 1-\frac{\sum (y_i-\hat{y}_i)^2}{\sum (y_i-\bar{y})^2}")
+    st.caption("MAE, RMSE, dan MAPE: makin kecil makin baik. R²: makin mendekati 1 makin baik (bisa negatif jika model lebih buruk dari sekadar rata-rata).")
+
+    st.divider()
+    st.markdown("#### Informasi Model Terpilih")
+    hp = info.get("hyperparameter") or {}
+    if not info and not hp:
+        st.info("Pilih model di tab Evaluasi untuk melihat parameter dan metrik pelatihannya.")
+        return
+
+    rows = []
+
+    def add(item, val):
+        if val not in (None, "", []):
+            rows.append({"Item": item, "Nilai": str(val)})
+
+    add("Nama model", info.get("nama_model"))
+    add("Metode", "GRU")
+    add("Dilatih pada", info.get("tanggal_dilatih"))
+    add("Lookback", hp.get("lookback"))
+    add("Hidden size", hp.get("hidden_size"))
+    add("Epochs", hp.get("epochs"))
+    add("Learning rate", hp.get("learning_rate"))
+    add("Train ratio (%)", hp.get("train_ratio"))
+    add("Kecamatan dataset", info.get("sumber_dataset"))
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
+    mt = (info.get("metrik_training") or {})
+    train_m, test_m = mt.get("train"), mt.get("test")
+    if train_m or test_m:
+        st.write("**Performa Saat Pelatihan (Benchmark)**")
+        nama = {"mae": "MAE", "rmse": "RMSE", "mape": "MAPE (%)", "r2": "R²"}
+
+        def _v(d, k):
+            v = (d or {}).get(k)
+            return round(v, 4) if isinstance(v, (int, float)) else None
+
+        st.dataframe(
+            pd.DataFrame([{"Metrik": lbl, "Train": _v(train_m, k), "Test": _v(test_m, k)} for k, lbl in nama.items()]),
+            hide_index=True, width="stretch",
+        )
+        st.caption("Gunakan sebagai tolok ukur: hasil evaluasi yang jauh lebih buruk dari nilai Test di atas menandakan model perlu dilatih ulang.")

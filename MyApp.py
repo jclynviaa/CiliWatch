@@ -38,6 +38,9 @@ st.markdown(
         background-color: #E6EBF1 !important;
     }
     section[data-testid="stSidebar"] { border-right: 1px solid #D3DBE3 !important; }
+
+    /* Sembunyikan ikon rantai (link anchor) yang muncul di samping judul/heading */
+    [data-testid="stHeaderActionElements"] { display: none !important; }
     </style>
     """,
     unsafe_allow_html=True,

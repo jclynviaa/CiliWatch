@@ -17,7 +17,7 @@ except Exception as e:
     daftar_kec, daftar_model = [], []
     st.error(f"Tidak dapat terhubung ke database: {e}")
 
-tab_prediksi, tab_update = st.tabs(["Prediksi", "Perbarui Model (Semi-Otomatis)"])
+tab_prediksi, tab_history, tab_update = st.tabs(["Prediksi", "History", "Perbarui Model (Semi-Otomatis)"])
 
 # ============================================================
 # TAB 1 — PREDIKSI
@@ -28,6 +28,21 @@ with tab_prediksi:
         options=[k["nama_kecamatan"] for k in daftar_kec] if daftar_kec else [],
         key="pred_kecamatan",
     ) if daftar_kec else None
+
+    # Tahun target prediksi — dibatasi maksimal 1 tahun setelah data observasi terakhir
+    tahun_target_pilih = None
+    if nama_kec:
+        _kec_pre = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
+        _hist_pre = db.get_klasifikasi_history(_kec_pre["kecamatan_id"])
+        if _hist_pre:
+            _last_pre = _hist_pre[-1]["tanggal_citra"]
+            _tahun_maks = gru.next_year_capped(_last_pre)
+            tahun_target_pilih = st.selectbox(
+                "Tahun target prediksi", options=[_tahun_maks], key="pred_tahun_target",
+                help="Dibatasi maksimal 1 tahun setelah data observasi terakhir, karena error akan menumpuk "
+                     "kalau hasil prediksi dipakai lagi sebagai input prediksi berikutnya.",
+            )
+            st.caption(f"Data observasi terakhir: {_last_pre}. Prediksi maksimal sampai tahun {_tahun_maks}.")
 
     pilihan_model = {f"{m['nama_model']} (ID {m['model_id']}, dilatih {m['tanggal_dilatih']})": m for m in daftar_model}
     label_model = st.selectbox(
@@ -92,7 +107,7 @@ with tab_prediksi:
                     m_next = gru.next_month_sincos(last_date)
 
                     nilai_s = gru.predict_next(loaded["model"], loaded["x_scaler"], loaded["y_scaler"], X_last, m_next)
-                    tahun_target = gru.next_year_capped(last_date)
+                    tahun_target = tahun_target_pilih or gru.next_year_capped(last_date)
 
                     db.save_prediksi(
                         kecamatan_id=kec["kecamatan_id"], model_id=model_row["model_id"],
@@ -236,6 +251,7 @@ with tab_prediksi:
             except Exception as e:
                 st.error(f"Terjadi kesalahan saat memprediksi: {e}")
 
+    riwayat_tabel, kec_viz = None, None
     st.write("")
     st.write("**Analisis Temporal**")
     if daftar_kec and nama_kec:
@@ -287,28 +303,41 @@ with tab_prediksi:
             )
             st.altair_chart(chart, use_container_width=True)
 
-            st.dataframe(
-                df_gabung.rename(columns={"Jenis": "Sumber"})
-                .sort_values("Periode", ascending=False)
-                .reset_index(drop=True),
-                width='stretch',
-            )
-
-            if riwayat_pred:
-                dup_count = len(riwayat_pred) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred})
-                if dup_count > 0:
-                    st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
-                    if st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
-                        try:
-                            n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
-                            st.success(f"{n} baris duplikat dihapus.")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Gagal membersihkan duplikat: {e}")
+            riwayat_tabel = df_gabung.rename(columns={"Jenis": "Sumber"})
+            st.caption("Tabel lengkap tiap periode ada di tab History.")
         else:
             placeholder_content("Belum ada data klasifikasi maupun prediksi untuk kecamatan ini.")
     else:
         placeholder_content("Pilih kecamatan di atas untuk melihat tren perubahan infiltrasi antar periode.")
+
+
+# ============================================================
+# TAB HISTORY — riwayat S per periode (aktual + prediksi)
+# ============================================================
+with tab_history:
+    if riwayat_tabel is None or kec_viz is None:
+        placeholder_content("Pilih kecamatan di tab Prediksi untuk melihat riwayat S per periode.")
+    else:
+        st.write(f"**Riwayat S per Periode — {nama_kec}**")
+        tabel = riwayat_tabel.copy()
+        tabel["Periode"] = tabel["Periode"].dt.strftime("%Y-%m-%d")
+        st.dataframe(
+            tabel.sort_values("Periode", ascending=False).reset_index(drop=True),
+            width="stretch",
+        )
+
+        riwayat_pred_h = db.get_prediksi_history(kec_viz["kecamatan_id"])
+        if riwayat_pred_h:
+            dup_count = len(riwayat_pred_h) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred_h})
+            if dup_count > 0:
+                st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
+                if st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
+                    try:
+                        n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
+                        st.success(f"{n} baris duplikat dihapus.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Gagal membersihkan duplikat: {e}")
 
 
 # ============================================================

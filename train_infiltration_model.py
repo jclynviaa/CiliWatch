@@ -43,19 +43,39 @@ with tab_train:
         with c2:
             lookback = st.select_slider(
                 "Panjang sekuens (lookback)", options=[2, 3, 4, 5, 6], value=gru.LOOKBACK_DEFAULT, key="gru_lookback",
+                help="Berapa periode klasifikasi sebelumnya yang dipakai sebagai input untuk memprediksi 1 periode berikutnya. "
+                     "Nilai kecil (2–3) cocok kalau data per kecamatan masih sedikit; nilai besar butuh banyak periode tersimpan.",
             )
         with c3:
-            hidden_size = st.select_slider("Hidden size GRU", options=[3, 5, 8, 10, 16, 32], value=10, key="gru_hidden")
+            hidden_size = st.select_slider(
+                "Hidden size GRU", options=[3, 5, 8, 10, 16, 32], value=10, key="gru_hidden",
+                help="Jumlah unit memori di lapisan GRU. Terlalu kecil → model kurang mampu menangkap pola; "
+                     "terlalu besar → mudah overfitting pada data sedikit. Umumnya 8–16.",
+            )
         with c4:
-            epochs = st.select_slider("Epochs", options=[20, 50, 100, 150, 200, 300], value=100, key="gru_epochs")
+            epochs = st.select_slider(
+                "Epochs", options=[20, 50, 100, 150, 200, 300], value=100, key="gru_epochs",
+                help="Berapa kali seluruh data latih dilewatkan ke model. Terlalu sedikit → underfitting; "
+                     "terlalu banyak → overfitting. Biasanya 100–200 sudah cukup.",
+            )
 
         c5, c6 = st.columns(2)
         with c5:
-            train_ratio = st.select_slider("Train Ratio (%)", options=[50, 60, 70, 80], value=80, key="gru_train_ratio")
+            train_ratio = st.select_slider(
+                "Train Ratio (%)", options=[50, 60, 70, 80], value=80, key="gru_train_ratio",
+                help="Persentase data untuk melatih model; sisanya jadi data uji. 80:20 adalah pembagian yang umum dipakai.",
+            )
         with c6:
             learning_rate = st.select_slider(
                 "Learning rate", options=[0.1, 0.01, 0.001, 0.0001], value=0.001, key="gru_lr",
+                help="Besar langkah pembaruan bobot tiap iterasi. 0,001 adalah nilai awal yang aman; "
+                     "0,1 cenderung tidak stabil, 0,0001 sangat lambat (butuh epochs banyak).",
             )
+
+        st.caption(
+            "Nilai yang disarankan sebagai titik awal: lookback 3 · hidden size 10 · epochs 100 · "
+            "train ratio 80% · learning rate 0,001. Arahkan kursor ke tanda (?) di tiap parameter untuk penjelasannya."
+        )
 
         if st.button("Latih Model GRU", type="primary"):
             if not nama_kec_terpilih:

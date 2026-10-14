@@ -147,8 +147,67 @@ def model_picker(key, label="Model SVM terlatih"):
 # Tampilan Model Information
 # ============================================================
 
+def render_svm_explanation(meta=None):
+    """Penjelasan konsep SVM + rumus yang dipakai (tanpa expander, supaya aman dipakai di dalam expander)."""
+    meta = meta or {}
+    st.markdown("#### Tentang Metode: Support Vector Machine (SVM)")
+    st.markdown(
+        "**SVM** adalah metode *supervised learning* untuk klasifikasi. Ia mencari **hyperplane** (garis/bidang "
+        "pemisah) yang memisahkan kelas-kelas data dengan **margin** selebar mungkin. Data yang tepat berada di "
+        "tepi margin disebut **support vector** — hanya titik-titik inilah yang menentukan posisi hyperplane. "
+        "Pada sistem ini, SVM mengklasifikasikan tiap piksel citra menjadi **Pervious**, **Half-Pervious**, atau "
+        "**Impervious** berdasarkan empat fitur: NDVI, MNDWI, EVI, dan ENDISI."
+    )
+
+    st.markdown("**1. Hyperplane dan margin**")
+    st.latex(r"f(\mathbf{x}) = \mathbf{w}\cdot\mathbf{x} + b, \qquad \hat{y} = \operatorname{sign}\big(f(\mathbf{x})\big)")
+    st.caption("w = vektor bobot, b = bias. Lebar margin = 2/‖w‖, sehingga memaksimalkan margin sama dengan meminimalkan ‖w‖.")
+
+    st.markdown("**2. Soft margin (parameter C)**")
+    st.latex(r"\min_{\mathbf{w},b,\xi}\ \tfrac{1}{2}\lVert\mathbf{w}\rVert^{2} + C\sum_{i=1}^{n}\xi_i \quad\text{dengan}\quad y_i(\mathbf{w}\cdot\mathbf{x}_i + b)\ge 1-\xi_i,\ \xi_i\ge 0")
+    st.caption(
+        "ξ (slack) membolehkan sebagian data melanggar margin. **C** mengatur kompromi: C besar → hukuman "
+        "kesalahan besar, margin sempit, risiko overfitting; C kecil → margin lebar, model lebih longgar."
+    )
+
+    st.markdown("**3. Kernel RBF (parameter gamma)**")
+    st.latex(r"K(\mathbf{x}_i,\mathbf{x}_j) = \exp\!\big(-\gamma\,\lVert\mathbf{x}_i-\mathbf{x}_j\rVert^{2}\big)")
+    st.latex(r"f(\mathbf{x}) = \sum_{i\in SV}\alpha_i\,y_i\,K(\mathbf{x}_i,\mathbf{x}) + b")
+    st.caption(
+        "Kernel memetakan data ke ruang berdimensi lebih tinggi sehingga kelas yang tidak bisa dipisah garis lurus "
+        "menjadi terpisah. **gamma** mengatur jangkauan pengaruh tiap titik: gamma besar → batas keputusan "
+        "sangat lekuk (rawan overfitting); gamma kecil → batas lebih halus. "
+        "Pada pengaturan 'scale', gamma = 1 / (jumlah fitur × varians data)."
+    )
+
+    st.markdown("**4. Klasifikasi lebih dari dua kelas**")
+    st.markdown(
+        "SVM pada dasarnya biner. Untuk 3 kelas dipakai strategi **one-vs-one**: dibuat K(K−1)/2 = 3 pengklasifikasi "
+        "(Pervious–Half, Pervious–Impervious, Half–Impervious), lalu kelas akhir ditentukan lewat voting terbanyak."
+    )
+
+    st.markdown("**5. Fitur masukan (dihitung dari band Sentinel-2)**")
+    st.latex(r"NDVI = \frac{B08 - B04}{B08 + B04}\qquad MNDWI = \frac{B03 - B11}{B03 + B11}")
+    st.latex(r"EVI = 2.5\,\frac{B08 - B04}{B08 + 6\,B04 - 7.5\,B02 + 1}")
+    st.latex(r"ENDISI = \frac{B02 - \alpha\,\big(\tfrac{B11}{B12} + MNDWI^{2}\big)}{B02 + \alpha\,\big(\tfrac{B11}{B12} + MNDWI^{2}\big)},\quad \alpha = \frac{2\,\overline{B02}}{\overline{B11/B12} + \overline{MNDWI^{2}}}")
+    st.caption("Fitur distandarisasi (scaler) sebelum masuk ke SVM, karena SVM sensitif terhadap skala fitur.")
+
+    st.markdown("**6. Metrik evaluasi**")
+    st.latex(r"Accuracy = \frac{TP+TN}{TP+TN+FP+FN}\qquad Precision = \frac{TP}{TP+FP}")
+    st.latex(r"Recall = \frac{TP}{TP+FN}\qquad F1 = 2\cdot\frac{Precision\cdot Recall}{Precision+Recall}")
+    st.caption("Untuk 3 kelas, Precision/Recall/F1 dihitung per kelas lalu dirata-rata (macro). Confusion matrix menunjukkan jumlah prediksi benar dan salah tiap kelas.")
+
+    c_val, g_val = meta.get("C"), meta.get("gamma_setting") or meta.get("gamma_nilai")
+    if c_val is not None or g_val is not None:
+        st.info(f"Model ini memakai C = {c_val if c_val is not None else '-'} dan gamma = {g_val if g_val is not None else '-'}.")
+
+    st.divider()
+
+
 def render_model_info(meta):
     import pandas as pd
+
+    render_svm_explanation(meta)
 
     if not meta:
         st.info("Informasi pelatihan tidak tersedia untuk model ini.")

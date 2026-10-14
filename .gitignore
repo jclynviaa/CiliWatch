@@ -7,3 +7,6 @@ models/
 *.joblib
 *.tif
 *.jp2
+
+# gambar peta hasil klasifikasi (dibuat otomatis)
+peta_klasifikasi/
