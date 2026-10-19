@@ -8,17 +8,12 @@ def inject_css():
     """CSS global yang dipakai di semua halaman. Panggil sekali di app.py."""
     st.markdown("""
     <style>
-        .stApp { background-color: #F6F8F7; }
-            section[data-testid="stSidebar"],
-            section[data-testid="stSidebar"] > div,
-            [data-testid="stSidebarContent"],
-            [data-testid="stSidebarHeader"] {
-                background-color: #E8EFEC !important;
-            }
-            section[data-testid="stSidebar"] {
-                border-right: 1px solid #D5E0DD;
-            }
-            section[data-testid="stSidebar"] > div { padding-top: 1rem; }
+        .stApp { background-color: #f5f6f8; }
+        section[data-testid="stSidebar"] {
+            background-color: #ffffff;
+            border-right: 1px solid #e5e7eb;
+        }
+        section[data-testid="stSidebar"] > div { padding-top: 1rem; }
 
         .sidebar-logo {
             background-color: #f0f2f5;
@@ -130,7 +125,16 @@ def page_header(title: str, subtitle: str = ""):
         st.markdown(f'<div class="top-header"><h1>{title}</h1></div>', unsafe_allow_html=True)
     with col_r:
         st.write("")
-        st.button("👤 User / Login", width='stretch', key=f"login_{title}")
+        user = st.session_state.get("user")
+        if user:
+            with st.popover(f"👤 {user['username']}"):
+                st.caption(user.get("email") or "")
+                if st.button("Logout", key=f"logout_{title}", width="stretch"):
+                    import auth
+                    auth.logout()
+                    st.rerun()
+        else:
+            st.button("👤 User / Login", width='stretch', key=f"login_{title}")
 
     if subtitle:
         st.markdown(f'<p class="desc-text">{subtitle}</p>', unsafe_allow_html=True)

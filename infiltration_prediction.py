@@ -17,6 +17,43 @@ except Exception as e:
     daftar_kec, daftar_model = [], []
     st.error(f"Tidak dapat terhubung ke database: {e}")
 
+
+def penjelasan_output_infiltrasi():
+    """Penjelasan output halaman Infiltration Prediction (ditampilkan di tab History)."""
+    st.markdown("#### 💡 Penjelasan Hasil (Output Explanation)")
+    st.markdown(
+        "**1. Nilai S Prediksi**  \n"
+        "S (Potential Maximum Retention, mm) adalah kemampuan lahan menahan air hujan, dihitung dari CN komposit: "
+        "S = 25400/CN − 254. Semakin besar S, semakin besar potensi infiltrasi; semakin kecil S, semakin kedap lahannya."
+    )
+    st.markdown(
+        "**2. Peta Infiltrasi Kondisi Saat Ini (per piksel)**  \n"
+        "Dihitung langsung dari kelas tutupan lahan tiap piksel (klasifikasi SVM dari band yang diupload). "
+        "CN tetap per kelas (Pervious 74, Half-Pervious 85, Impervious 98), lalu S dihitung dari CN tersebut. "
+        "Peta ini menggambarkan kondisi saat ini, bukan prediksi."
+    )
+    st.markdown(
+        "**3. Peta Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**  \n"
+        "Seluruh area berwarna sama karena GRU memprediksi nilai S agregat per kecamatan, bukan per piksel. "
+        "GRU tidak memprediksi sebaran spasial kelas lahan di masa depan."
+    )
+    st.markdown(
+        "**4. Warna pada Peta**  \n"
+        "Kedua peta memakai skala warna tetap S = 5–90 mm (rentang teoretis untuk CN 74–98) agar bisa dibandingkan:"
+    )
+    st.markdown(
+        "- **Biru tua** (S mendekati 5 mm): lahan sangat kedap, infiltrasi kecil; dominan Impervious (aspal, beton, bangunan).\n"
+        "- **Biru kehijauan / tosca** (S menengah): infiltrasi sedang; campuran Half-Pervious dan Pervious.\n"
+        "- **Kuning pucat** (S mendekati 90 mm): lahan banyak meresapkan air, infiltrasi besar; dominan Pervious (vegetasi, tanah terbuka).\n"
+        "- **Transparan**: piksel di luar batas kecamatan (NoData), tidak ikut dihitung."
+    )
+    st.markdown(
+        "**5. Analisis Temporal dan Riwayat**  \n"
+        "Garis/baris **Aktual** berasal dari hasil klasifikasi yang tersimpan di database, sedangkan **Prediksi** "
+        "berasal dari model GRU. Prediksi dibatasi maksimal 1 tahun setelah data observasi terakhir."
+    )
+
+
 tab_prediksi, tab_history, tab_update = st.tabs(["Prediksi", "History", "Perbarui Model (Semi-Otomatis)"])
 
 # ============================================================
@@ -228,11 +265,6 @@ with tab_prediksi:
                                 f"Infiltrasi Saat Ini (per piksel) — {nama_kec}",
                             )
                             st.image(png_a, width='stretch')
-                            st.caption(
-                                "Dihitung langsung dari kelas tutupan lahan tiap piksel (klasifikasi SVM band "
-                                "ini) → CN tetap per kelas → S = 25400/CN − 254. Merepresentasikan kondisi "
-                                "SAAT INI, bukan prediksi."
-                            )
 
                         # ---- Peta B: PREDIKSI periode berikutnya, per kecamatan (dari GRU) ----
                         with map_col2:
@@ -242,10 +274,6 @@ with tab_prediksi:
                                 f"Prediksi Infiltrasi Periode Berikutnya — {nama_kec}\n(GRU, setelah {last_date})",
                             )
                             st.image(png_b, width='stretch')
-                            st.caption(
-                                "Seluruh area 1 warna karena GRU memprediksi nilai S agregat per kecamatan "
-                                "(bukan per piksel) — GRU tidak memprediksi sebaran spasial kelas masa depan."
-                            )
                     except Exception as e:
                         st.warning(f"Gagal menggambar peta spasial: {e}")
             except Exception as e:
@@ -304,7 +332,6 @@ with tab_prediksi:
             st.altair_chart(chart, use_container_width=True)
 
             riwayat_tabel = df_gabung.rename(columns={"Jenis": "Sumber"})
-            st.caption("Tabel lengkap tiap periode ada di tab History.")
         else:
             placeholder_content("Belum ada data klasifikasi maupun prediksi untuk kecamatan ini.")
     else:
@@ -315,6 +342,8 @@ with tab_prediksi:
 # TAB HISTORY — riwayat S per periode (aktual + prediksi)
 # ============================================================
 with tab_history:
+    penjelasan_output_infiltrasi()
+    st.divider()
     if riwayat_tabel is None or kec_viz is None:
         placeholder_content("Pilih kecamatan di tab Prediksi untuk melihat riwayat S per periode.")
     else:

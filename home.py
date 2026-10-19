@@ -14,12 +14,9 @@ except Exception:
 
 page_header(
     "Home",
-    "Halaman utama sistem: akses ke seluruh modul serta gambaran umum sistem.",
 )
 
-# ============================================================
 # HERO SECTION
-# ============================================================
 st.markdown(f"""
 <div class="hero-box">
     {LOGO_HTML}
@@ -33,9 +30,7 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-# ============================================================
 # FEATURE CARDS — seluruh kartu adalah link ke halaman terkait
-# ============================================================
 st.markdown("""
 <style>
 a.card-link, a.card-link:hover, a.card-link:visited {

@@ -304,5 +304,3 @@ with tab_history:
         st.dataframe(history_df.sort_values("Waktu", ascending=False), width='stretch')
     else:
         placeholder_content("Belum ada riwayat training. Latih model di tab \"Train\" terlebih dahulu.")
-
-st.caption("Fitur model: NDVI, MNDWI, EVI, dan ENDISI. Pengujian pada data baru dilakukan di halaman Evaluate Classification Model.")

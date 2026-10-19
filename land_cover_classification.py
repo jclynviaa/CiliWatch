@@ -19,6 +19,53 @@ def peta_path(kecamatan, tanggal):
     return PETA_DIR / f"{aman}_{tanggal}.png"
 
 
+# Keterangan warna peta klasifikasi (dipakai di tab Classification dan History)
+KETERANGAN_KELAS = [
+    ("Hijau", "Pervious", (0, 100, 0),
+     "Permukaan yang meresapkan air, seperti tanah terbuka, rumput, dan vegetasi."),
+    ("Kuning", "Half-Pervious", (255, 255, 100),
+     "Peresapan air sebagian, seperti permukaan campuran atau area semi-kedap."),
+    ("Merah", "Impervious", (195, 20, 0),
+     "Permukaan yang tidak meresapkan air, seperti aspal, beton, dan atap bangunan."),
+]
+
+
+def penjelasan_warna():
+    """Penjelasan warna pada peta hasil klasifikasi."""
+    st.markdown("#### 💡 Penjelasan Warna Peta")
+    for warna, kelas, (r, g, b), isi in KETERANGAN_KELAS:
+        st.markdown(
+            f'<div class="legend-row"><div class="legend-swatch" style="background: rgb({r},{g},{b});"></div>'
+            f"<div><b>{warna} ({kelas})</b> — RGB ({r}, {g}, {b}): {isi}</div></div>",
+            unsafe_allow_html=True,
+        )
+    st.caption("Area transparan (kosong) pada peta adalah piksel di luar batas kecamatan (NoData), tidak ikut dihitung.")
+
+
+def penjelasan_hasil():
+    """Penjelasan isi output klasifikasi (dipakai di tab History)."""
+    st.markdown("#### 💡 Penjelasan Hasil (Output Explanation)")
+    st.markdown(
+        "**1. Peta Klasifikasi Tutupan Lahan**  \n"
+        "Dihasilkan oleh model SVM terlatih, dengan 3 kelas tutupan lahan yang ditampilkan dalam warna berbeda:"
+    )
+    for warna, kelas, _rgb, isi in KETERANGAN_KELAS:
+        st.markdown(f"- **{warna} ({kelas})**: {isi}")
+    st.markdown(
+        "**2. Luas dan Water Content per Kelas**  \n"
+        "Luas tiap kelas dihitung dari jumlah piksel valid (1 piksel = 100 m²). **Water Content** adalah luas "
+        "piksel dengan nilai LSWI (Land Surface Water Index) di atas 0,2 pada masing-masing kelas, yang "
+        "menandakan adanya kandungan air di permukaan."
+    )
+    st.markdown(
+        "**3. Persentase, CN Komposit, dan S**  \n"
+        "Persentase tiap kelas dipakai untuk menghitung **CN komposit** (Pervious = 74, Half-Pervious = 85, "
+        "Impervious = 98), lalu **S** (Potential Maximum Retention, mm). Semakin kecil nilai S, semakin kedap "
+        "lahan tersebut, sehingga potensi infiltrasinya semakin rendah. Nilai S per periode inilah yang menjadi "
+        "data deret waktu untuk prediksi GRU."
+    )
+
+
 tab_klas, tab_hist = st.tabs(["Classification", "History"])
 
 # ============================================================
@@ -26,6 +73,9 @@ tab_klas, tab_hist = st.tabs(["Classification", "History"])
 # ============================================================
 with tab_hist:
     import pandas as pd
+
+    penjelasan_hasil()
+    st.divider()
     import db as _db
 
     try:
@@ -150,17 +200,10 @@ with tab_klas:
         with cols[i % 3]:
             band_files[b] = st.file_uploader(b, type=["tif", "jp2"], key=f"lcc_{b}")
 
-    st.write("**Legenda Kelas Tutupan Lahan**")
-    leg_cols = st.columns(3)
-    for col, c in zip(leg_cols, CLASSES):
-        r, g, b_ = COLORS[c]
-        with col:
-            st.markdown(
-                f'<div class="legend-row"><div class="legend-swatch" style="background: rgb({r},{g},{b_});"></div> {c} — RGB ({r}, {g}, {b_})</div>',
-                unsafe_allow_html=True,
-            )
-
+    st.write("")
+    st.write("")
     jalankan = st.button("Jalankan Klasifikasi", type="primary")
+    st.write("")
 
     if jalankan:
         missing = [b for b, f in band_files.items() if f is None]
@@ -427,8 +470,3 @@ with tab_klas:
             '<div class="placeholder-box">Perbandingan citra input & hasil klasifikasi, beserta tabel luas per kelas, akan tampil di sini.</div>',
             unsafe_allow_html=True,
         )
-
-    st.caption(
-        "Luas dihitung dari jumlah piksel valid (resolusi 10 m, 1 piksel = 100 m²). "
-        "Water Content adalah luas piksel dengan nilai LSWI > 0,2 pada masing-masing kelas."
-    )
