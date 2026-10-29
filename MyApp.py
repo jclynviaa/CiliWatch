@@ -41,15 +41,7 @@ st.markdown(
     img[data-testid="stLogo"] { height: 4.5rem !important; max-width: 100% !important; }
     [data-testid="stSidebarHeader"] { height: auto !important; min-height: 5.5rem; padding-top: 1rem; }
 
-    /* Warna sidebar (ubah kode warna di bawah kalau mau diganti) */
-    section[data-testid="stSidebar"],
-    section[data-testid="stSidebar"] > div,
-    [data-testid="stSidebarContent"],
-    [data-testid="stSidebarHeader"],
-    [data-testid="stSidebarNav"] {
-        background-color: #E6EBF1 !important;
-    }
-    section[data-testid="stSidebar"] { border-right: 1px solid #D3DBE3 !important; }
+    /* Warna sidebar kini diatur di style.py (inject_css) */
 
     /* Sembunyikan ikon rantai (link anchor) yang muncul di samping judul/heading */
     [data-testid="stHeaderActionElements"] { display: none !important; }
@@ -80,28 +72,39 @@ if not user:
     ]
     pg = st.navigation(pages, position="hidden")
 else:
+    is_admin = user.get("role") == "admin"
+    # Halaman training & evaluasi hanya untuk admin; user biasa hanya memakai model yang sudah ada.
+    def _admin_only(*halaman):
+        return list(halaman) if is_admin else []
+
     pages = {
         "Umum": [
             st.Page("home.py", title="Home", icon="🏠", default=True),
         ],
-        "Data Preparation": [
+        "Data Preparation": _admin_only(
             st.Page("preprocessing_mcd.py", title="Pre-processing (MCD)", icon="⚙️"),
-        ],
-        "Classification": [
+        ),
+        "Classification": _admin_only(
             st.Page("train_classification_model.py", title="Train Classification Model", icon="🧠"),
             st.Page("evaluate_classification_model.py", title="Evaluate Classification Model", icon="📊"),
+        ) + [
             st.Page("land_cover_classification.py", title="Land Cover Classification", icon="🌳"),
         ],
-        "Prediction": [
+        "Prediction": _admin_only(
             st.Page("train_infiltration_model.py", title="Train Infiltration Model", icon="💧"),
             st.Page("evaluate_infiltration_model.py", title="Evaluate Infiltration Model", icon="📉"),
+        ) + [
             st.Page("infiltration_prediction.py", title="Infiltration Prediction", icon="🌊"),
         ],
+        "Admin": _admin_only(
+            st.Page("kelola_pengguna.py", title="Kelola Pengguna", icon="👥"),
+        ),
         "Informasi": [
             st.Page("about.py", title="About", icon="ℹ️"),
             st.Page("help.py", title="Help", icon="❓"),
         ],
     }
+    pages = {k: v for k, v in pages.items() if v}  # buang grup menu yang kosong (mis. untuk user biasa)
     pg = st.navigation(pages)
 
 pg.run()

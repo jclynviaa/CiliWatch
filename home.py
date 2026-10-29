@@ -14,9 +14,12 @@ except Exception:
 
 page_header(
     "Home",
+    "Halaman utama sistem: akses ke seluruh modul serta gambaran umum sistem.",
 )
 
+# ============================================================
 # HERO SECTION
+# ============================================================
 st.markdown(f"""
 <div class="hero-box">
     {LOGO_HTML}
@@ -30,7 +33,9 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
+# ============================================================
 # FEATURE CARDS — seluruh kartu adalah link ke halaman terkait
+# ============================================================
 st.markdown("""
 <style>
 a.card-link, a.card-link:hover, a.card-link:visited {
@@ -48,6 +53,10 @@ a.card-link:hover .feature-card {
 </style>
 """, unsafe_allow_html=True)
 
+_admin = (st.session_state.get("user") or {}).get("role") == "admin"
+_href_cls = "train_classification_model" if _admin else "land_cover_classification"
+_href_prd = "train_infiltration_model" if _admin else "infiltration_prediction"
+
 col1, col2, col3 = st.columns(3, gap="medium")
 
 with col1:
@@ -64,7 +73,7 @@ with col1:
 
 with col2:
     st.markdown("""
-    <a class="card-link" href="/train_classification_model" target="_self">
+    <a class="card-link" href="/@@CLS@@" target="_self">
         <div class="feature-card">
             <div class="icon">🌳</div>
             <h3>Classification</h3>
@@ -72,11 +81,11 @@ with col2:
             (pervious, half-pervious, impervious) dari citra Sentinel-2.</p>
         </div>
     </a>
-    """, unsafe_allow_html=True)
+    """.replace("@@CLS@@", _href_cls), unsafe_allow_html=True)
 
 with col3:
     st.markdown("""
-    <a class="card-link" href="/train_infiltration_model" target="_self">
+    <a class="card-link" href="/@@PRD@@" target="_self">
         <div class="feature-card">
             <div class="icon">💧</div>
             <h3>Prediction</h3>
@@ -84,4 +93,4 @@ with col3:
             DAS Ciliwung per kecamatan untuk periode berikutnya.</p>
         </div>
     </a>
-    """, unsafe_allow_html=True)
+    """.replace("@@PRD@@", _href_prd), unsafe_allow_html=True)

@@ -32,6 +32,7 @@ class Pengguna(db.Base):
     password_hash = Column(String(256), nullable=False)
     salt = Column(String(64), nullable=False)
     waktu_dibuat = Column(DateTime, nullable=False, default=dt.datetime.utcnow)
+    role = Column(String(10), nullable=False, default="user", server_default="user")  # 'admin' | 'user'
 
 
 class SesiLogin(db.Base):
@@ -52,7 +53,41 @@ def _pastikan_tabel():
     if not _tabel_siap:
         Pengguna.__table__.create(db.get_engine(), checkfirst=True)
         SesiLogin.__table__.create(db.get_engine(), checkfirst=True)
+        _migrasi_role()
+        _buat_admin_bawaan()
         _tabel_siap = True
+
+
+ADMIN_USERNAME = "admin"  # hanya akun dengan username ini yang berperan admin
+
+
+def _migrasi_role():
+    """Tambah kolom `role` bila tabel pengguna dibuat sebelum fitur admin ada,
+    lalu samakan peran: username 'admin' = admin, selain itu = user."""
+    from sqlalchemy import text
+    with db.get_engine().begin() as conn:
+        conn.execute(text("ALTER TABLE pengguna ADD COLUMN IF NOT EXISTS role VARCHAR(10) NOT NULL DEFAULT 'user'"))
+        conn.execute(text("UPDATE pengguna SET role = CASE WHEN lower(username) = :adm THEN 'admin' ELSE 'user' END"),
+                     {"adm": ADMIN_USERNAME})
+
+
+def _buat_admin_bawaan():
+    """Pastikan akun admin ada. Password bawaan 'admin123'; ubah lewat env var CILIWATCH_ADMIN_PASSWORD
+    (jangan commit password asli ke GitHub). Dibuat sekali saja — kalau sudah ada, tidak diubah."""
+    with db.get_session() as s:
+        if s.query(Pengguna).filter(func.lower(Pengguna.username) == ADMIN_USERNAME).first():
+            return
+        pw = os.environ.get("CILIWATCH_ADMIN_PASSWORD", "admin123")
+        salt = os.urandom(16)
+        s.add(Pengguna(
+            username=ADMIN_USERNAME, email="admin@ciliwatch.local",
+            salt=base64.b64encode(salt).decode(), password_hash=_hash(pw, salt), role="admin",
+        ))
+
+
+def is_admin() -> bool:
+    u = st.session_state.get("user")
+    return bool(u) and u.get("role") == "admin"
 
 
 def _hash(password: str, salt: bytes) -> str:
@@ -85,10 +120,53 @@ def register(username: str, email: str, password: str, konfirmasi: str) -> tuple
             s.add(Pengguna(
                 username=username, email=email,
                 salt=base64.b64encode(salt).decode(), password_hash=_hash(password, salt),
+                role="admin" if username.lower() == ADMIN_USERNAME else "user",
             ))
+        terkirim, _ = kirim_email_selamat(username, email)
+        if terkirim:
+            return True, "Akun berhasil dibuat. Email konfirmasi sudah dikirim, silakan login."
         return True, "Akun berhasil dibuat. Silakan login."
     except Exception as e:
         return False, f"Gagal menyimpan akun ke database: {e}"
+
+
+def kirim_email_selamat(username: str, email: str) -> tuple[bool, str]:
+    """Kirim email konfirmasi registrasi lewat SMTP (setting di .streamlit/secrets.toml, bagian [email]).
+    Tidak pernah memuat password. Gagal kirim TIDAK membatalkan registrasi."""
+    try:
+        cfg = st.secrets["email"]
+        host = cfg.get("smtp_host", "smtp.gmail.com")
+        port = int(cfg.get("smtp_port", 587))
+        pengirim, sandi = cfg["sender"], cfg["app_password"]
+    except Exception:
+        return False, "Pengiriman email belum dikonfigurasi."
+
+    import smtplib
+    from email.message import EmailMessage
+
+    pesan = EmailMessage()
+    pesan["Subject"] = "Selamat datang di CiliWatch - Registrasi Berhasil"
+    pesan["From"] = f"CiliWatch <{pengirim}>"
+    pesan["To"] = email
+    pesan.set_content(
+        f"Halo {username},\n\n"
+        "Akun CiliWatch kamu berhasil dibuat.\n\n"
+        f"Username : {username}\n"
+        f"Email    : {email}\n\n"
+        "Silakan login untuk mulai menggunakan CiliWatch: klasifikasi tutupan lahan dan "
+        "prediksi infiltrasi air DAS Ciliwung.\n\n"
+        "Demi keamanan, kami tidak pernah mengirim password lewat email. "
+        "Jika kamu tidak merasa mendaftar, abaikan email ini.\n\n"
+        "Salam,\nTim CiliWatch"
+    )
+    try:
+        with smtplib.SMTP(host, port, timeout=15) as smtp:
+            smtp.starttls()
+            smtp.login(pengirim, sandi)
+            smtp.send_message(pesan)
+        return True, ""
+    except Exception as e:
+        return False, f"Email tidak terkirim: {e}"
 
 
 def login(identifier: str, password: str) -> tuple[dict | None, str]:
@@ -107,7 +185,7 @@ def login(identifier: str, password: str) -> tuple[dict | None, str]:
             cek = _hash(password, base64.b64decode(u.salt))
             if not hmac.compare_digest(cek, u.password_hash):
                 return None, "Username/email atau password salah."
-            return {"user_id": u.user_id, "username": u.username, "email": u.email}, "OK"
+            return {"user_id": u.user_id, "username": u.username, "email": u.email, "role": u.role or "user"}, "OK"
     except Exception as e:
         return None, f"Tidak dapat terhubung ke database: {e}"
 
@@ -267,9 +345,50 @@ def pulihkan_sesi():
             u = s.query(Pengguna).filter_by(user_id=sesi.user_id).first()
             if u is None:
                 return None
-            return {"user_id": u.user_id, "username": u.username, "email": u.email}
+            return {"user_id": u.user_id, "username": u.username, "email": u.email, "role": u.role or "user"}
     except Exception:
         return None
+
+
+# ------------------------------------------------------------
+# Kelola pengguna (khusus admin)
+# ------------------------------------------------------------
+
+def list_pengguna() -> list[dict]:
+    _pastikan_tabel()
+    with db.get_session() as s:
+        rows = s.query(Pengguna).order_by(Pengguna.user_id).all()
+        return [{"user_id": u.user_id, "username": u.username, "email": u.email,
+                 "role": u.role or "user", "waktu_dibuat": u.waktu_dibuat} for u in rows]
+
+
+def reset_password(user_id: int, password_baru: str) -> tuple[bool, str]:
+    if len(password_baru) < 8:
+        return False, "Password minimal 8 karakter."
+    _pastikan_tabel()
+    with db.get_session() as s:
+        u = s.query(Pengguna).filter_by(user_id=user_id).first()
+        if u is None:
+            return False, "Pengguna tidak ditemukan."
+        salt = os.urandom(16)
+        u.salt = base64.b64encode(salt).decode()
+        u.password_hash = _hash(password_baru, salt)
+        s.query(SesiLogin).filter_by(user_id=user_id).delete()  # paksa login ulang di semua perangkat
+    return True, f"Password {u.username} berhasil direset."
+
+
+def hapus_pengguna(user_id: int) -> tuple[bool, str]:
+    _pastikan_tabel()
+    with db.get_session() as s:
+        u = s.query(Pengguna).filter_by(user_id=user_id).first()
+        if u is None:
+            return False, "Pengguna tidak ditemukan."
+        if (u.role or "user") == "admin":
+            return False, "Akun admin tidak bisa dihapus."
+        nama = u.username
+        s.query(SesiLogin).filter_by(user_id=user_id).delete()
+        s.delete(u)
+    return True, f"Akun {nama} dihapus."
 
 
 def logout():

@@ -54,7 +54,12 @@ def penjelasan_output_infiltrasi():
     )
 
 
-tab_prediksi, tab_history, tab_update = st.tabs(["Prediksi", "History", "Perbarui Model (Semi-Otomatis)"])
+_is_admin = (st.session_state.get("user") or {}).get("role") == "admin"
+if _is_admin:
+    tab_prediksi, tab_history, tab_update = st.tabs(["Prediksi", "History", "Perbarui Model (Semi-Otomatis)"])
+else:  # user biasa: tidak ada tab pelatihan ulang model
+    tab_prediksi, tab_history = st.tabs(["Prediksi", "History"])
+    tab_update = None
 
 # ============================================================
 # TAB 1 — PREDIKSI
@@ -360,7 +365,7 @@ with tab_history:
             dup_count = len(riwayat_pred_h) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred_h})
             if dup_count > 0:
                 st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
-                if st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
+                if _is_admin and st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
                     try:
                         n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
                         st.success(f"{n} baris duplikat dihapus.")
@@ -372,6 +377,9 @@ with tab_history:
 # ============================================================
 # TAB 2 — PERBARUI MODEL (SEMI-OTOMATIS)
 # ============================================================
+if tab_update is None:
+    st.stop()
+
 with tab_update:
     st.caption(
         "Pembaruan model GRU bersifat semi-otomatis: sistem menggabungkan seluruh data historis (termasuk "

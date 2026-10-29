@@ -1,0 +1,2 @@
+Waktu,Model,Kecamatan,Jumlah Data,MAE,RMSE,MAPE (%),R2,Durasi (detik)
+2026-10-26 13:20:47,GRU-v1.0,BOGOR SELATAN,4,1.154,1.355,1.63,-4.909,0.86
