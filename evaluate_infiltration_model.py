@@ -8,7 +8,6 @@ import gru_common as gru
 
 page_header(
     "Evaluate Infiltration Model",
-    "Menguji performa model GRU terhadap data riwayat tersimpan, menggunakan MAE, RMSE, MAPE, dan R².",
 )
 
 st.caption(

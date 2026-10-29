@@ -28,7 +28,7 @@ from contextlib import contextmanager
 
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float, Date, DateTime,
-    ForeignKey, LargeBinary, JSON, UniqueConstraint, text,
+    ForeignKey, LargeBinary, JSON, UniqueConstraint, text, func,
 )
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
@@ -245,9 +245,11 @@ class PrediksiInfiltrasi(Base):
 # ============================================================
 
 def get_or_create_kecamatan(nama_kecamatan: str, kode_segmen: str | None = None) -> int:
-    """Cari kecamatan berdasarkan nama; buat baru jika belum ada. Return kecamatan_id."""
+    """Cari kecamatan berdasarkan nama (tanpa beda huruf besar/kecil); buat baru jika belum ada. Return kecamatan_id."""
     with get_session() as session:
-        obj = session.query(WilayahAdministrasi).filter_by(nama_kecamatan=nama_kecamatan).first()
+        obj = (session.query(WilayahAdministrasi)
+               .filter(func.lower(WilayahAdministrasi.nama_kecamatan) == nama_kecamatan.strip().lower())
+               .first())
         if obj:
             if kode_segmen and not obj.kode_segmen:
                 obj.kode_segmen = kode_segmen

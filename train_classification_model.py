@@ -4,10 +4,8 @@ from model_store import save_model, render_model_info
 
 page_header(
     "Train Classification Model",
-    "Melatih model SVM menggunakan dataset hasil Pre-processing (MCD) — fitur: NDVI, MNDWI, EVI, ENDISI.",
 )
 
-st.warning("Akses ke modul ini dibatasi — proses pelatihan memerlukan sumber daya komputasi besar.")
 
 FEATURES = ["NDVI", "MNDWI", "EVI", "ENDISI"]
 CLASSES = ["Pervious", "Half-Pervious", "Impervious"]
@@ -22,10 +20,56 @@ with tab_train:
     )
 
     dataset_path = st.text_input(
-        "Path dataset hasil MCD (parquet/csv, kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)",
+        "Path dataset hasil MCD (parquet/csv)",
         placeholder=r"C:\SKRIPSI\DATA\groundtruth_bersih_mcd.parquet",
         key="train_dataset_path",
     )
+
+    @st.cache_data(show_spinner="Membaca daftar kecamatan dari file...")
+    def info_kecamatan(path, mtime):
+        """{KECAMATAN: [indeks row group yang memuatnya]} — dibaca per row group (hanya kolom KECAMATAN).
+        Untuk csv daftar row group kosong. Dict kosong = file tidak punya kolom KECAMATAN."""
+        info = {}
+        if path.lower().endswith(".csv"):
+            import pandas as pd
+            if "KECAMATAN" not in pd.read_csv(path, nrows=0).columns:
+                return {}
+            for ch in pd.read_csv(path, usecols=["KECAMATAN"], chunksize=1_000_000):
+                for k in ch["KECAMATAN"].dropna().astype(str).unique():
+                    info.setdefault(k, [])
+            return dict(sorted(info.items()))
+        import pyarrow.parquet as pq
+        pf0 = pq.ParquetFile(path)
+        if "KECAMATAN" not in pf0.schema_arrow.names:
+            return {}
+        for g in range(pf0.metadata.num_row_groups):
+            col = pf0.read_row_group(g, columns=["KECAMATAN"]).column(0)
+            for k in col.unique().to_pylist():
+                if k is not None:
+                    info.setdefault(str(k), []).append(g)
+        return dict(sorted(info.items()))
+
+    import os as _os
+    kec_info = {}
+    kec_pilihan = None  # None = tidak ada filter (semua kecamatan)
+    if dataset_path and _os.path.isfile(dataset_path):
+        try:
+            kec_info = info_kecamatan(dataset_path, _os.path.getmtime(dataset_path))
+        except Exception as _e:
+            st.warning(f"Gagal membaca daftar kecamatan: {_e}")
+        if kec_info:
+            _daftar = list(kec_info)
+            kec_pilihan = st.multiselect(
+                "Kecamatan yang dipakai",
+                options=_daftar,
+                default=_daftar,
+                key=f"train_kecamatan_{abs(hash(dataset_path))}",
+                help="Hanya baris dari kecamatan terpilih yang disampling untuk training model.",
+            )
+            if len(kec_pilihan) == len(_daftar):
+                kec_pilihan = None  # semua dipilih = tanpa filter
+        else:
+            st.caption("File ini tidak memiliki kolom KECAMATAN — seluruh data dipakai.")
 
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
@@ -57,6 +101,9 @@ with tab_train:
                 if not os.path.isfile(dataset_path):
                     st.error(f"File tidak ditemukan: `{dataset_path}`")
                     st.stop()
+                if kec_pilihan is not None and len(kec_pilihan) == 0:
+                    st.error("Pilih minimal satu kecamatan.")
+                    st.stop()
 
                 import io
                 import time
@@ -74,6 +121,8 @@ with tab_train:
                 if dataset_path.endswith(".csv"):
                     with st.spinner("Membaca & sampling dataset (csv, per chunk)..."):
                         for chunk in pd.read_csv(dataset_path, chunksize=250_000):
+                            if kec_pilihan is not None:
+                                chunk = chunk[chunk["KECAMATAN"].astype(str).isin(kec_pilihan)]
                             for c in CLASSES:
                                 if len(reservoirs[c]) >= jumlah_sampel:
                                     continue
@@ -86,12 +135,21 @@ with tab_train:
                 else:
                     import pyarrow.parquet as pq
                     pf = pq.ParquetFile(dataset_path)
-                    n_row_groups = pf.metadata.num_row_groups
+                    # Bila ada filter kecamatan, baca hanya row group yang memuat kecamatan terpilih
+                    if kec_pilihan is None:
+                        row_groups = list(range(pf.metadata.num_row_groups))
+                        kolom = FEATURES + ["LABEL"]
+                    else:
+                        row_groups = sorted({g for k in kec_pilihan for g in kec_info[k]})
+                        kolom = FEATURES + ["LABEL", "KECAMATAN"]
+                    n_row_groups = max(len(row_groups), 1)
                     per_batch_cap = max(jumlah_sampel // n_row_groups + 5, 5)
 
                     progress = st.progress(0.0, text="Membaca & sampling dataset (parquet, per row-group)...")
-                    for i, batch in enumerate(pf.iter_batches(batch_size=250_000, columns=FEATURES + ["LABEL"])):
+                    for i, batch in enumerate(pf.iter_batches(batch_size=250_000, row_groups=row_groups, columns=kolom)):
                         df = batch.to_pandas()
+                        if kec_pilihan is not None:
+                            df = df[df["KECAMATAN"].astype(str).isin(kec_pilihan)]
                         for c in CLASSES:
                             if len(reservoirs[c]) >= jumlah_sampel:
                                 continue
@@ -168,6 +226,7 @@ with tab_train:
                     "metrik_test": m_test,
                     "durasi_training_detik": round(float(durasi), 2),
                     "sumber_dataset": os.path.basename(dataset_path),
+                    "kecamatan": kec_pilihan if kec_pilihan is not None else "semua",
                 }
 
                 # Simpan otomatis ke folder models/ supaya bisa dipilih di halaman lain
@@ -215,6 +274,7 @@ with tab_train:
                 log_row = pd.DataFrame([{
                     "Waktu": st.session_state["train_result"]["waktu"],
                     "Nama Model": nama_final,
+                    "Kecamatan": "semua" if kec_pilihan is None else ", ".join(kec_pilihan),
                     "Sampel/Kelas (maks)": jumlah_sampel,
                     "Train Ratio (%)": train_ratio,
                     "C": C,
@@ -226,7 +286,12 @@ with tab_train:
                 }])
                 log_path = "model_training_history.csv"
                 if os.path.exists(log_path):
-                    log_row.to_csv(log_path, mode="a", header=False, index=False)
+                    lama = pd.read_csv(log_path)
+                    if list(lama.columns) == list(log_row.columns):
+                        log_row.to_csv(log_path, mode="a", header=False, index=False)
+                    else:
+                        # log lama belum punya kolom Kecamatan -> tulis ulang dengan kolom baru
+                        pd.concat([lama, log_row], ignore_index=True)[log_row.columns].to_csv(log_path, index=False)
                 else:
                     log_row.to_csv(log_path, index=False)
 

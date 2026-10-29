@@ -6,7 +6,6 @@ import gru_common as gru
 
 page_header(
     "Train Infiltration Model",
-    "Melatih model GRU untuk memprediksi infiltrasi (S, mm) dari deret waktu hasil klasifikasi tutupan lahan.",
 )
 
 st.caption(

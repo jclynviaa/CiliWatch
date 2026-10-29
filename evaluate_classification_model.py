@@ -6,10 +6,8 @@ from model_store import (
 
 page_header(
     "Evaluate Classification Model",
-    "Menguji performa model SVM terhadap data uji baru menggunakan confusion matrix, accuracy, precision, recall, dan F1-score.",
 )
 
-st.warning("Akses ke modul ini dibatasi — evaluasi memerlukan data ground truth.")
 st.caption(
     "Pilih model yang akan diuji, lalu unggah data uji berupa 4 indeks spektral "
     "(NDVI, MNDWI, EVI, ENDISI) beserta LABEL asli — data yang belum pernah dipakai training. "

@@ -3,7 +3,6 @@ from style import page_header, placeholder_content
 
 page_header(
     "Pre-processing (MCD)",
-    "Mendeteksi outlier per kelas dari dataset ground truth (NDVI, MNDWI, EVI, ENDISI) menggunakan Minimum Covariance Determinant.",
 )
 
 st.caption(
@@ -21,50 +20,7 @@ def normalize_label(series):
     return series.astype(str).str.strip().str.lower().str.replace(" ", "-").map(_NORM_MAP)
 
 
-DAFTAR_KECAMATAN = [
-    "Sukamakmur",
-    "Babakan Madang",
-    "Cisarua",
-    "Megamendung",
-    "Ciawi",
-    "Cibinong",
-    "Sukaraja",
-    "Bojong Gede",
-    "Bogor Selatan",
-    "Tanah Sareal",
-    "Bogor Utara",
-    "Bogor Timur",
-    "Bogor Tengah",
-    "Cipanas",
-    "Tapos",
-    "Cimanggis",
-    "Pancoran Mas",
-    "Sukmajaya",
-    "Cilodong",
-    "Beji",
-    "Cipayung",
-    "Taman Sari",
-    "Gambir",
-    "Kemayoran",
-    "Menteng",
-    "Sawah Besar",
-    "Cempaka Putih",
-    "Senen",
-    "Johar Baru",
-    "Jagakarsa",
-    "Pasar Minggu",
-    "Tebet",
-    "Pancoran",
-    "Setiabudi",
-    "Ciracas",
-    "Kramatjati",
-    "Pasar Rebo",
-    "Jatinegara",
-    "Matraman",
-    "Tanjung Priok",
-    "Pademangan",
-    "Kadudampit",
-]
+from daftar_kecamatan import DAFTAR_KECAMATAN
 
 
 class _PQSource:
@@ -204,7 +160,7 @@ if mode == "Folder per kecamatan (path)":
 
 else:
     file_path = st.text_input(
-        "Path file ground truth (parquet/csv)",
+        "Path file ground truth — (parquet/csv)",
         placeholder=r"C:\SKRIPSI\DATA\groundtruth_gabungan.parquet",
         key="mcd_file_path",
     )

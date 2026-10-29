@@ -4,10 +4,10 @@ from pathlib import Path
 import streamlit as st
 from style import page_header, placeholder_content
 from model_store import model_picker
+from daftar_kecamatan import DAFTAR_KECAMATAN
 
 page_header(
     "Land Cover Classification",
-    "Pemetaan tutupan lahan 1 kecamatan dari citra baru — sistem hitung indeks dari band, lalu klasifikasi pakai model SVM terlatih.",
 )
 
 # Folder penyimpanan gambar peta hasil klasifikasi (ikut tersimpan saat "Simpan ke Database")
@@ -28,6 +28,76 @@ KETERANGAN_KELAS = [
     ("Merah", "Impervious", (195, 20, 0),
      "Permukaan yang tidak meresapkan air, seperti aspal, beton, dan atap bangunan."),
 ]
+
+
+def lapisan_path(kecamatan, tanggal, lapisan):
+    """Path PNG lapisan peta tersimpan: lapisan = 'input' (citra asli) atau 'klasifikasi' (warna kelas)."""
+    p = peta_path(kecamatan, tanggal)
+    return p.with_name(f"{p.stem}_{lapisan}.png")
+
+
+def simpan_lapisan(kecamatan, tanggal, input_u8, color_map):
+    from PIL import Image
+    PETA_DIR.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(input_u8, "RGBA").save(lapisan_path(kecamatan, tanggal, "input"))
+    Image.fromarray(color_map, "RGBA").save(lapisan_path(kecamatan, tanggal, "klasifikasi"))
+
+
+def muat_lapisan(kecamatan, tanggal):
+    """(input_u8, color_map) dari PNG tersimpan, atau None bila belum ada."""
+    p_in, p_kl = lapisan_path(kecamatan, tanggal, "input"), lapisan_path(kecamatan, tanggal, "klasifikasi")
+    if not (p_in.exists() and p_kl.exists()):
+        return None
+    import numpy as np
+    from PIL import Image
+    return np.array(Image.open(p_in).convert("RGBA")), np.array(Image.open(p_kl).convert("RGBA"))
+
+
+def overlay_klasifikasi(input_u8, color_map, opacity):
+    """Timpa peta klasifikasi (RGBA) di atas citra input (RGBA) dengan opacity 0–1. Return array RGBA uint8."""
+    import numpy as np
+    a = color_map[..., 3:].astype("float32") / 255 * opacity
+    rgb = input_u8[..., :3] * (1 - a) + color_map[..., :3] * a
+    alpha = np.maximum(input_u8[..., 3:], color_map[..., 3:] * opacity)
+    return np.dstack([rgb, alpha]).astype("uint8")
+
+
+PETA_W = 360            # lebar peta (px) — ubah angka ini untuk memperbesar/memperkecil peta
+BOX_W = PETA_W + 34     # lebar box = peta + padding & border container
+
+
+def tampilkan_peta(input_u8, color_map, judul, key):
+    """Citra Input & Hasil Klasifikasi berdampingan, masing-masing dalam box;
+    slider opacity overlay di luar box hasil, selebar box-nya."""
+    st.markdown(
+        f'<h4 style="text-align:center;">{judul}</h4>'
+        # border box peta dipertebal (box ditandai lewat key "petabox_...")
+        # (class key bisa ada di box itu sendiri atau di pembungkusnya — dua-duanya dicakup)
+        '<style>[class*="st-key-petabox_"][data-testid="stVerticalBlock"],'
+        '[class*="st-key-petabox_"] > [data-testid="stVerticalBlock"]'
+        '{ border-width: 2.5px !important; border-color: #9DB4C3 !important; }</style>',
+        unsafe_allow_html=True,
+    )
+    col_in, col_kl = st.columns(2)
+    with col_in, st.container(horizontal_alignment="center"):
+        with st.container(border=True, width=BOX_W, key=f"petabox_{key}_input"):
+            st.write("**Citra Input**")
+            st.image(input_u8, width=PETA_W)
+    with col_kl, st.container(horizontal_alignment="center"):
+        # Slider di bawah box (nilainya dibaca dari session_state) supaya kedua peta sejajar
+        st.session_state.setdefault(key, 100)
+        with st.container(border=True, width=BOX_W, key=f"petabox_{key}_hasil"):
+            st.write("**Hasil Klasifikasi**")
+            st.image(overlay_klasifikasi(input_u8, color_map, st.session_state[key] / 100), width=PETA_W)
+        st.slider(
+            "Opacity klasifikasi (%)", 0, 100, step=5, key=key, width=BOX_W,
+            help="0% = hanya citra asli, 100% = hanya warna klasifikasi. "
+                 "Di antaranya, peta klasifikasi ditimpa di atas citra asli.",
+        )
+
+
+def reset_opacity(key):
+    st.session_state[key] = 100
 
 
 def penjelasan_warna():
@@ -66,47 +136,70 @@ def penjelasan_hasil():
     )
 
 
-tab_klas, tab_hist = st.tabs(["Classification", "History"])
+_is_admin = (st.session_state.get("user") or {}).get("role") == "admin"
+if _is_admin:
+    tab_klas, tab_hist = st.tabs(["Classification", "History"])
+else:  # user biasa: tab History hanya untuk admin
+    tab_klas, tab_hist = st.container(), None
 
 # ============================================================
-# TAB HISTORY — riwayat hasil klasifikasi tersimpan di database
+# TAB HISTORY — riwayat hasil klasifikasi tersimpan di database (admin saja)
 # ============================================================
-with tab_hist:
-    import pandas as pd
+if tab_hist is not None:
+    with tab_hist:
+        import pandas as pd
 
-    penjelasan_hasil()
-    st.divider()
-    import db as _db
+        penjelasan_hasil()
+        st.divider()
+        import db as _db
 
-    try:
-        _daftar_kec = _db.list_kecamatan()
-    except Exception as e:
-        _daftar_kec = []
-        st.error(f"Tidak dapat terhubung ke database: {e}")
+        try:
+            _daftar_kec = _db.list_kecamatan()
+        except Exception as e:
+            _daftar_kec = []
+            st.error(f"Tidak dapat terhubung ke database: {e}")
 
-    if not _daftar_kec:
-        st.info("Belum ada hasil klasifikasi tersimpan di database.")
-    else:
-        _kec_h = st.selectbox("Kecamatan / Segmen DAS", [k["nama_kecamatan"] for k in _daftar_kec], key="lcc_hist_kec")
-        _kid = next(k["kecamatan_id"] for k in _daftar_kec if k["nama_kecamatan"] == _kec_h)
-        _riwayat = _db.get_klasifikasi_history(_kid)
-        if not _riwayat:
-            st.info(f"Belum ada klasifikasi tersimpan untuk {_kec_h}.")
+        if not _daftar_kec:
+            st.info("Belum ada hasil klasifikasi tersimpan di database.")
         else:
-            st.dataframe(
-                pd.DataFrame([{
-                    "Periode": x["tanggal_citra"],
-                    "Pervious (%)": round(x["persen_pervious"], 2),
-                    "Half-Pervious (%)": round(x["persen_half_pervious"], 2),
-                    "Impervious (%)": round(x["persen_impervious"], 2),
-                    "Luas Pervious (km2)": round(x["luas_pervious_km2"], 4),
-                    "Luas Half-Pervious (km2)": round(x["luas_half_pervious_km2"], 4),
-                    "Luas Impervious (km2)": round(x["luas_impervious_km2"], 4),
-                    "CN Komposit": round(x["cn_komposit"], 2),
-                    "S (mm)": round(x["s_mm"], 2),
-                } for x in reversed(_riwayat)]),
-                hide_index=True, width="stretch",
+            _kec_h = st.selectbox(
+                "Kecamatan / Segmen DAS", [k["nama_kecamatan"] for k in _daftar_kec], key="lcc_hist_kec",
+                on_change=reset_opacity, args=("lcc_hist_opacity",),
             )
+            _kid = next(k["kecamatan_id"] for k in _daftar_kec if k["nama_kecamatan"] == _kec_h)
+            _riwayat = _db.get_klasifikasi_history(_kid)
+            if not _riwayat:
+                st.info(f"Belum ada klasifikasi tersimpan untuk {_kec_h}.")
+            else:
+                _tgl_h = st.selectbox(
+                    "Lihat peta periode", [str(x["tanggal_citra"]) for x in reversed(_riwayat)],
+                    key="lcc_hist_tgl", on_change=reset_opacity, args=("lcc_hist_opacity",),
+                )
+                _lapisan = muat_lapisan(_kec_h, _tgl_h)
+                if _lapisan:
+                    tampilkan_peta(*_lapisan, f"Land Cover Classification — {_kec_h} ({_tgl_h})", "lcc_hist_opacity")
+                elif peta_path(_kec_h, _tgl_h).exists():
+                    st.image(peta_path(_kec_h, _tgl_h).read_bytes(), width="stretch")
+                    st.caption("Peta periode ini disimpan sebelum fitur overlay ada, jadi opacity tidak bisa diatur. "
+                               "Jalankan ulang klasifikasinya lalu simpan lagi agar overlay tersedia.")
+                else:
+                    st.info("Peta untuk periode ini belum tersimpan.")
+
+                st.write("**Riwayat Klasifikasi per Periode**")
+                st.dataframe(
+                    pd.DataFrame([{
+                        "Periode": x["tanggal_citra"],
+                        "Pervious (%)": round(x["persen_pervious"], 2),
+                        "Half-Pervious (%)": round(x["persen_half_pervious"], 2),
+                        "Impervious (%)": round(x["persen_impervious"], 2),
+                        "Luas Pervious (km2)": round(x["luas_pervious_km2"], 4),
+                        "Luas Half-Pervious (km2)": round(x["luas_half_pervious_km2"], 4),
+                        "Luas Impervious (km2)": round(x["luas_impervious_km2"], 4),
+                        "CN Komposit": round(x["cn_komposit"], 2),
+                        "S (mm)": round(x["s_mm"], 2),
+                    } for x in reversed(_riwayat)]),
+                    hide_index=True, width="stretch",
+                )
 
 with tab_klas:
     sumber = st.radio(
@@ -130,7 +223,10 @@ with tab_klas:
             st.info("Belum ada hasil klasifikasi tersimpan. Pilih 'Upload citra baru', jalankan klasifikasi, lalu simpan ke database.")
             st.stop()
 
-        kec_nama = st.selectbox("Kecamatan / Segmen DAS", [k["nama_kecamatan"] for k in daftar_kec], key="lcc_db_kec")
+        kec_nama = st.selectbox(
+            "Kecamatan / Segmen DAS", [k["nama_kecamatan"] for k in daftar_kec], key="lcc_db_kec",
+            on_change=reset_opacity, args=("lcc_db_opacity",),
+        )
         kec_id = next(k["kecamatan_id"] for k in daftar_kec if k["nama_kecamatan"] == kec_nama)
         riwayat = db.get_klasifikasi_history(kec_id)
 
@@ -139,7 +235,10 @@ with tab_klas:
             st.stop()
 
         pilihan = {str(h["tanggal_citra"]): h for h in reversed(riwayat)}  # terbaru di atas
-        tgl_pilih = st.selectbox("Periode (tanggal citra)", list(pilihan.keys()), key="lcc_db_tgl")
+        tgl_pilih = st.selectbox(
+            "Periode (tanggal citra)", list(pilihan.keys()), key="lcc_db_tgl",
+            on_change=reset_opacity, args=("lcc_db_opacity",),
+        )
         h = pilihan[tgl_pilih]
 
         st.success(f"Menampilkan hasil klasifikasi tersimpan — {kec_nama}, periode {tgl_pilih}.")
@@ -151,9 +250,14 @@ with tab_klas:
         st.caption(f"CN komposit: {h['cn_komposit']:.2f}")
 
         _png = peta_path(kec_nama, tgl_pilih)
-        if _png.exists():
+        _lapisan = muat_lapisan(kec_nama, tgl_pilih)
+        if _lapisan:
+            tampilkan_peta(*_lapisan, f"Land Cover Classification — {kec_nama} ({tgl_pilih})", "lcc_db_opacity")
+        elif _png.exists():
             st.write("**Peta Hasil Klasifikasi**")
             st.image(_png.read_bytes(), width="stretch")
+            st.caption("Peta periode ini disimpan sebelum fitur overlay ada, jadi opacity tidak bisa diatur. "
+                       "Jalankan ulang klasifikasinya lalu simpan lagi agar overlay tersedia.")
         else:
             st.info(
                 "Peta untuk periode ini belum tersimpan. Peta hanya tersimpan untuk klasifikasi yang disimpan "
@@ -184,7 +288,10 @@ with tab_klas:
 
     c_kec, c_tgl = st.columns([2, 1])
     with c_kec:
-        kecamatan = st.text_input("Nama Kecamatan / Segmen DAS", placeholder="Johar Baru", key="lcc_kecamatan")
+        kecamatan = st.selectbox(
+            "Nama Kecamatan / Segmen DAS", DAFTAR_KECAMATAN, index=None,
+            placeholder="Pilih kecamatan", key="lcc_kecamatan",
+        )
     with c_tgl:
         tanggal_citra = st.date_input("Tanggal Citra", value=_dt.date.today(), key="lcc_tanggal_citra")
     lokasi_folder = st.text_input(
@@ -207,7 +314,9 @@ with tab_klas:
 
     if jalankan:
         missing = [b for b, f in band_files.items() if f is None]
-        if handle is None or missing:
+        if not kecamatan:
+            st.error("Pilih kecamatan terlebih dahulu.")
+        elif handle is None or missing:
             st.error(f"Lengkapi model dan band yang belum diupload: {', '.join(missing) if missing else 'model'}.")
         else:
             try:
@@ -325,7 +434,7 @@ with tab_klas:
                 axes[1].imshow(color_map)
                 axes[1].set_title("Hasil Klasifikasi")
                 axes[1].axis("off")
-                fig.suptitle(f"Land Cover Classification — {kecamatan or '(tanpa nama)'}")
+                fig.suptitle(f"Land Cover Classification — {kecamatan}")
 
                 img_buf = io.BytesIO()
                 fig.savefig(img_buf, format="png", bbox_inches="tight", transparent=True)
@@ -373,11 +482,14 @@ with tab_klas:
                 )
 
                 st.session_state["lcc_result"] = {
-                    "kecamatan": kecamatan or "(tanpa nama)",
+                    "kecamatan": kecamatan,
                     "tanggal_citra": tanggal_citra,
                     "lokasi_folder": lokasi_folder,
                     "model": handle.name,
                     "image_bytes": img_buf.getvalue(),
+                    # array mentah untuk tampilan overlay (opacity diatur slider)
+                    "input_u8": (input_rgba * 255).astype("uint8"),
+                    "color_map": color_map,
                     "luas_df": luas_df,
                     "idx_df": idx_df,
                     "alpha": alpha,
@@ -394,6 +506,7 @@ with tab_klas:
                     "s_mm": s_mm,
                     "waktu": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 }
+                st.session_state["lcc_opacity"] = 100  # tiap klasifikasi baru mulai dari 100%
 
             except ImportError as e:
                 st.error(f"Library belum lengkap ({e}). Jalankan: `pip install rasterio joblib pandas matplotlib numpy`.")
@@ -407,7 +520,10 @@ with tab_klas:
             f"Klasifikasi terakhir untuk {r['kecamatan']} dijalankan pada {r['waktu']} "
             f"dengan model '{r.get('model', '-')}' (alpha ENDISI = {r['alpha']:.4f})."
         )
-        st.image(r["image_bytes"], width='stretch')
+        if "color_map" in r:
+            tampilkan_peta(r["input_u8"], r["color_map"], f"Land Cover Classification — {r['kecamatan']}", "lcc_opacity")
+        else:
+            st.image(r["image_bytes"], width='stretch')
 
         st.write("**Luas & Water Content per Kelas**")
         st.dataframe(r["luas_df"], width='stretch')
@@ -447,6 +563,8 @@ with tab_klas:
                 try:
                     PETA_DIR.mkdir(parents=True, exist_ok=True)
                     peta_path(r["kecamatan"], r["tanggal_citra"]).write_bytes(r["image_bytes"])
+                    if "color_map" in r:  # lapisan terpisah untuk tampilan overlay di History
+                        simpan_lapisan(r["kecamatan"], r["tanggal_citra"], r["input_u8"], r["color_map"])
                 except Exception as e:
                     st.warning(f"Data tersimpan, tapi gambar peta gagal disimpan: {e}")
                 st.success(

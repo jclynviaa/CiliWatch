@@ -2,7 +2,7 @@ import streamlit as st
 from style import page_header
 import auth
 
-page_header("Kelola Pengguna", "Daftar akun CiliWatch, reset password, dan penghapusan akun (khusus admin).")
+page_header("Kelola Pengguna")
 
 # Penjaga tambahan: halaman ini juga ditolak di sisi server bila bukan admin
 if not auth.is_admin():

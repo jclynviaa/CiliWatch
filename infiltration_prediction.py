@@ -7,7 +7,6 @@ from model_store import model_picker
 
 page_header(
     "Infiltration Prediction",
-    "Prediksi infiltrasi (S, mm) 1 periode ke depan menggunakan model GRU, serta pembaruan model semi-otomatis.",
 )
 
 try:
@@ -57,9 +56,8 @@ def penjelasan_output_infiltrasi():
 _is_admin = (st.session_state.get("user") or {}).get("role") == "admin"
 if _is_admin:
     tab_prediksi, tab_history, tab_update = st.tabs(["Prediksi", "History", "Perbarui Model (Semi-Otomatis)"])
-else:  # user biasa: tidak ada tab pelatihan ulang model
-    tab_prediksi, tab_history = st.tabs(["Prediksi", "History"])
-    tab_update = None
+else:  # user biasa: tidak ada tab History & pelatihan ulang model (khusus admin)
+    tab_prediksi, tab_history, tab_update = st.container(), None, None
 
 # ============================================================
 # TAB 1 — PREDIKSI
@@ -344,34 +342,35 @@ with tab_prediksi:
 
 
 # ============================================================
-# TAB HISTORY — riwayat S per periode (aktual + prediksi)
+# TAB HISTORY — riwayat S per periode (aktual + prediksi), admin saja
 # ============================================================
-with tab_history:
-    penjelasan_output_infiltrasi()
-    st.divider()
-    if riwayat_tabel is None or kec_viz is None:
-        placeholder_content("Pilih kecamatan di tab Prediksi untuk melihat riwayat S per periode.")
-    else:
-        st.write(f"**Riwayat S per Periode — {nama_kec}**")
-        tabel = riwayat_tabel.copy()
-        tabel["Periode"] = tabel["Periode"].dt.strftime("%Y-%m-%d")
-        st.dataframe(
-            tabel.sort_values("Periode", ascending=False).reset_index(drop=True),
-            width="stretch",
-        )
+if tab_history is not None:
+    with tab_history:
+        penjelasan_output_infiltrasi()
+        st.divider()
+        if riwayat_tabel is None or kec_viz is None:
+            placeholder_content("Pilih kecamatan di tab Prediksi untuk melihat riwayat S per periode.")
+        else:
+            st.write(f"**Riwayat S per Periode — {nama_kec}**")
+            tabel = riwayat_tabel.copy()
+            tabel["Periode"] = tabel["Periode"].dt.strftime("%Y-%m-%d")
+            st.dataframe(
+                tabel.sort_values("Periode", ascending=False).reset_index(drop=True),
+                width="stretch",
+            )
 
-        riwayat_pred_h = db.get_prediksi_history(kec_viz["kecamatan_id"])
-        if riwayat_pred_h:
-            dup_count = len(riwayat_pred_h) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred_h})
-            if dup_count > 0:
-                st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
-                if _is_admin and st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
-                    try:
-                        n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
-                        st.success(f"{n} baris duplikat dihapus.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Gagal membersihkan duplikat: {e}")
+            riwayat_pred_h = db.get_prediksi_history(kec_viz["kecamatan_id"])
+            if riwayat_pred_h:
+                dup_count = len(riwayat_pred_h) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred_h})
+                if dup_count > 0:
+                    st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
+                    if st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
+                        try:
+                            n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
+                            st.success(f"{n} baris duplikat dihapus.")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Gagal membersihkan duplikat: {e}")
 
 
 # ============================================================

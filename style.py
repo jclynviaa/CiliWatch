@@ -40,9 +40,10 @@ def inject_css():
         }
         [data-testid="stSidebarNavLink"][aria-current="page"] span { color: #ffffff !important; font-weight: 700; }
         /* logo CiliWatch berwarna navy -> taruh di kartu putih supaya terbaca */
-        img[data-testid="stLogo"] {
-            background: #ffffff !important; border-radius: 14px !important;
-            padding: 6px 12px !important; box-sizing: content-box !important;
+        img[data-testid="stSidebarLogo"],
+        img[data-testid="stHeaderLogo"] {
+            background: #ffffff !important; border-radius: 12px !important;
+            padding: 3px 7px !important; box-sizing: content-box !important;
             box-shadow: 0 4px 14px rgba(0,0,0,0.30) !important;
         }
 
@@ -78,11 +79,17 @@ def inject_css():
             color: #ffffff;
         }
 
+        /* jarak antara header halaman dan konten di bawahnya */
+        .header-gap { height: 14px; }
+
         .desc-text {
             color: #475569;
             font-size: 0.95rem;
             margin-bottom: 22px;
+            max-width: 760px;
         }
+        /* caption di area utama dibatasi lebarnya supaya turun ke bawah, tidak memanjang ke samping */
+        [data-testid="stMain"] [data-testid="stCaptionContainer"] { max-width: 760px; }
 
         /* ---------- Tombol, tab, slider ---------- */
         button[kind="primary"], [data-testid="stBaseButton-primary"], [data-testid="stFormSubmitButton"] button {
@@ -193,6 +200,7 @@ def page_header(title: str, subtitle: str = ""):
         else:
             st.button("👤 User / Login", width='stretch', key=f"login_{title}")
 
+    st.markdown('<div class="header-gap"></div>', unsafe_allow_html=True)
     if subtitle:
         st.markdown(f'<p class="desc-text">{subtitle}</p>', unsafe_allow_html=True)
 

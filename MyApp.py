@@ -38,7 +38,7 @@ if user:
 st.markdown(
     """
     <style>
-    img[data-testid="stLogo"] { height: 4.5rem !important; max-width: 100% !important; }
+    img[data-testid="stSidebarLogo"] { height: 4.5rem !important; max-width: calc(100% - 14px) !important; }
     [data-testid="stSidebarHeader"] { height: auto !important; min-height: 5.5rem; padding-top: 1rem; }
 
     /* Warna sidebar kini diatur di style.py (inject_css) */

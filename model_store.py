@@ -238,6 +238,9 @@ def render_model_info(meta):
     if meta.get("durasi_training_detik") is not None:
         add("Durasi training", f"{meta['durasi_training_detik']:.1f} detik")
     add("Sumber dataset", meta.get("sumber_dataset"))
+    _kec = meta.get("kecamatan")
+    if _kec is not None:
+        add("Kecamatan", _kec if isinstance(_kec, str) else ", ".join(_kec))
     add("Maks. sampel per kelas", meta.get("sampel_per_kelas_maks"))
     if meta.get("train_ratio") is not None:
         add("Rasio train : test", f"{meta['train_ratio']} : {100 - meta['train_ratio']}")
