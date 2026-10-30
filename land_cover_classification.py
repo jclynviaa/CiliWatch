@@ -6,6 +6,7 @@ from style import page_header, placeholder_content
 from model_store import model_picker
 from daftar_kecamatan import DAFTAR_KECAMATAN
 from i18n import t
+from prediksi_svm import prediksi_svm
 
 page_header(
     t("Klasifikasi Tutupan Lahan"),
@@ -293,7 +294,7 @@ def _klasifikasi_scene(paths, bundle):
     vflat = valid.reshape(-1)
     clf, scaler = bundle["model"], bundle["scaler"]
     pred = np.full(vflat.shape[0], "", dtype=object)
-    pred[vflat] = clf.predict(scaler.transform(feats[vflat]))
+    pred[vflat] = prediksi_svm(clf, scaler.transform(feats[vflat]))
     water = ((lswi > 0.2) & valid).reshape(-1)
 
     km2 = 100 / 1_000_000
@@ -626,7 +627,7 @@ with tab_klas:
                     pred_flat = np.full(flat.shape[0], "", dtype=object)
                     if valid_flat.any():
                         scaled_valid = scaler.transform(flat[valid_flat])
-                        pred_flat[valid_flat] = clf.predict(scaled_valid)
+                        pred_flat[valid_flat] = prediksi_svm(clf, scaled_valid)
                     pred = pred_flat.reshape(h, w)
 
                 # Peta hasil klasifikasi (RGBA — NoData transparan, bukan hitam)

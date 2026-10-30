@@ -149,11 +149,13 @@ with tab_prediksi:
                     nilai_s = gru.predict_next(loaded["model"], loaded["x_scaler"], loaded["y_scaler"], X_last, m_next)
                     tahun_target = tahun_target_pilih or gru.next_year_capped(last_date)
 
-                    db.save_prediksi(
-                        kecamatan_id=kec["kecamatan_id"], model_id=model_row["model_id"],
-                        periode_prediksi=dt.date(tahun_target, (last_date.month % 12) + 1, 1),
-                        lookback_digunakan=lookback, nilai_s_mm=nilai_s,
-                    )
+                    # Menyimpan hasil prediksi ke database khusus admin; user biasa hanya melihat hasilnya
+                    if _is_admin:
+                        db.save_prediksi(
+                            kecamatan_id=kec["kecamatan_id"], model_id=model_row["model_id"],
+                            periode_prediksi=dt.date(tahun_target, (last_date.month % 12) + 1, 1),
+                            lookback_digunakan=lookback, nilai_s_mm=nilai_s,
+                        )
 
                     st.success(t("Prediksi infiltrasi untuk {kec} — periode setelah {tgl}", kec=nama_kec, tgl=last_date))
                     st.metric("S — Potential Maximum Retention (mm)", f"{nilai_s:.2f}")
@@ -164,6 +166,9 @@ with tab_prediksi:
                         "hasil prediksi sebelumnya sebagai input berikutnya.",
                         lookback=lookback, tgl=last_date, tahun=tahun_target,
                     ))
+                    if not _is_admin:
+                        st.caption(t("Hasil prediksi ini tidak disimpan ke database. Penyimpanan data hanya bisa "
+                                     "dilakukan oleh admin."))
 
                     try:
                         import rasterio
@@ -253,7 +258,8 @@ with tab_prediksi:
                         clf, scaler = bundle_svm["model"], bundle_svm["scaler"]
                         pred_flat = np.full(valid_flat.shape[0], "", dtype=object)
                         if valid_flat.any():
-                            pred_flat[valid_flat] = clf.predict(scaler.transform(feats_px[valid_flat]))
+                            from prediksi_svm import prediksi_svm
+                            pred_flat[valid_flat] = prediksi_svm(clf, scaler.transform(feats_px[valid_flat]))
                         pred_px = pred_flat.reshape(h, w)
 
                         s_px = np.zeros((h, w), dtype="float32")

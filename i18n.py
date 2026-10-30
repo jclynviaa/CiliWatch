@@ -974,6 +974,8 @@ EN = {
         "CN per class (HSG class C): Pervious=74, Half-pervious=85, Impervious=98. Composite CN = Σ(%area × CN) / "
         "100 (eq 2.21). S = 25400/CN − 254, mm (eq 2.22) — this value is the GRU training target.",
     "Simpan ke Database": "Save to Database",
+    "Hasil prediksi ini tidak disimpan ke database. Penyimpanan data hanya bisa dilakukan oleh admin.":
+        "This prediction is not saved to the database. Only admins can save data.",
     "Hasil ini tidak disimpan ke database. Penyimpanan data hanya bisa dilakukan oleh admin.":
         "This result is not saved to the database. Only admins can save data.",
     "Data tersimpan, tapi gambar peta gagal disimpan: {e}": "The data was saved, but the map image could not be saved: {e}",
