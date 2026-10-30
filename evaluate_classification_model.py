@@ -3,16 +3,17 @@ from style import page_header, placeholder_content, confusion_matrix_png
 from model_store import (
     model_picker, render_model_info, append_eval_history, read_eval_history,
 )
+from i18n import t
 
 page_header(
-    "Evaluate Classification Model",
+    t("Evaluasi Model Klasifikasi"),
 )
 
-st.caption(
+st.caption(t(
     "Pilih model yang akan diuji, lalu unggah data uji berupa 4 indeks spektral "
     "(NDVI, MNDWI, EVI, ENDISI) beserta LABEL asli — data yang belum pernah dipakai training. "
-    "Evaluasi model GRU dilakukan di modul Evaluate Infiltration Model (MAE, RMSE, MAPE, R²)."
-)
+    "Evaluasi model GRU dilakukan di modul Evaluasi Model Infiltrasi (MAE, RMSE, MAPE, R²)."
+))
 
 FEATURES = ["NDVI", "MNDWI", "EVI", "ENDISI"]
 CLASSES = ["Pervious", "Half-Pervious", "Impervious"]
@@ -22,14 +23,14 @@ with col1:
     handle = model_picker("eval_svm")
 with col2:
     test_file = st.file_uploader(
-        "Upload Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)",
+        t("Upload Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)"),
         type=["parquet", "csv"],
         key="eval_svm_data",
     )
 
-if st.button("Evaluasi Model", type="primary"):
+if st.button(t("Evaluasi Model"), type="primary"):
     if handle is None or test_file is None:
-        st.error("Pilih model dan unggah data uji terlebih dahulu.")
+        st.error(t("Pilih model dan unggah data uji terlebih dahulu."))
     else:
         try:
             import time
@@ -48,13 +49,13 @@ if st.button("Evaluasi Model", type="primary"):
             df = pd.read_csv(test_file) if test_file.name.endswith(".csv") else pd.read_parquet(test_file)
             kolom_hilang = [c for c in FEATURES + ["LABEL"] if c not in df.columns]
             if kolom_hilang:
-                st.error(f"Kolom berikut tidak ada di data uji: {', '.join(kolom_hilang)}.")
+                st.error(t("Kolom berikut tidak ada di data uji: {kolom}.", kolom=', '.join(kolom_hilang)))
                 st.stop()
 
             y_test = df["LABEL"].to_numpy()
             tak_dikenal = sorted(set(np.unique(y_test)) - set(CLASSES))
             if tak_dikenal:
-                st.warning(f"Label berikut tidak dikenali dan tidak masuk perhitungan confusion matrix: {', '.join(map(str, tak_dikenal))}.")
+                st.warning(t("Label berikut tidak dikenali dan tidak masuk perhitungan confusion matrix: {label}.", label=', '.join(map(str, tak_dikenal))))
 
             X_test = scaler.transform(df[FEATURES].to_numpy())
             y_pred = clf.predict(X_test)
@@ -94,11 +95,11 @@ if st.button("Evaluasi Model", type="primary"):
             })
 
         except ImportError as e:
-            st.error(f"Library belum lengkap ({e}). Jalankan: `pip install joblib pandas scikit-learn pyarrow`.")
+            st.error(t("Library belum lengkap ({e}). Jalankan: `{cmd}`.", e=e, cmd="pip install joblib pandas scikit-learn pyarrow"))
         except Exception as e:
-            st.error(f"Terjadi kesalahan: {e}")
+            st.error(t("Terjadi kesalahan: {e}", e=e))
 
-tab_hasil, tab_info, tab_history = st.tabs(["Hasil Evaluasi", "Model Information", "History"])
+tab_hasil, tab_info, tab_history = st.tabs([t("Hasil Evaluasi"), t("Informasi Model"), t("Riwayat")])
 
 # --- Hasil evaluasi terakhir (tetap ada walau pindah halaman & balik lagi) ---
 with tab_hasil:
@@ -106,10 +107,10 @@ with tab_hasil:
         import pandas as pd
 
         r = st.session_state["eval_svm_result"]
-        st.success(
-            f"Model '{r['model']}' diuji dengan '{r['data_uji']}' ({r['n_data']:,} data) "
-            f"pada {r['waktu']} — selesai dalam {r['durasi']:.2f} detik."
-        )
+        st.success(t(
+            "Model '{model}' diuji dengan '{data}' ({n} data) pada {waktu} — selesai dalam {durasi} detik.",
+            model=r['model'], data=r['data_uji'], n=f"{r['n_data']:,}", waktu=r['waktu'], durasi=f"{r['durasi']:.2f}",
+        ))
 
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Accuracy", f"{r['accuracy']:.3f}")
@@ -119,32 +120,32 @@ with tab_hasil:
 
         st.write("**Confusion Matrix**")
         st.image(r.get("cm_png") or confusion_matrix_png(r["confusion_matrix"], CLASSES), width=520)
-        with st.expander("Lihat dalam bentuk tabel"):
+        with st.expander(t("Lihat dalam bentuk tabel")):
             st.dataframe(
                 pd.DataFrame(
                     r["confusion_matrix"],
-                    index=[f"Aktual: {c}" for c in CLASSES],
-                    columns=[f"Prediksi: {c}" for c in CLASSES],
+                    index=[t("Aktual: {c}", c=c) for c in CLASSES],
+                    columns=[t("Prediksi: {c}", c=c) for c in CLASSES],
                 )
             )
     else:
-        placeholder_content("Pilih model dan data uji, lalu klik \"Evaluasi Model\" — hasilnya tampil di sini.")
+        placeholder_content(t("Pilih model dan data uji, lalu klik \"Evaluasi Model\" — hasilnya tampil di sini."))
 
 # --- Informasi model yang sedang dipilih ---
 with tab_info:
     if handle is None:
-        placeholder_content("Pilih model di atas untuk melihat informasinya.")
+        placeholder_content(t("Pilih model di atas untuk melihat informasinya."))
     else:
-        st.write(f"**Model:** {handle.name}")
+        st.write(t("**Model:** {nama}", nama=handle.name))
         try:
             render_model_info(handle.info())
         except Exception as e:
-            st.error(f"Informasi model tidak bisa ditampilkan: {e}")
+            st.error(t("Informasi model tidak bisa ditampilkan: {e}", e=e))
 
 # --- Riwayat semua evaluasi ---
 with tab_history:
     riwayat = read_eval_history()
     if riwayat is None or riwayat.empty:
-        placeholder_content("Belum ada riwayat evaluasi.")
+        placeholder_content(t("Belum ada riwayat evaluasi."))
     else:
-        st.dataframe(riwayat, width="stretch")
+        st.dataframe(riwayat.rename(columns=t), width="stretch")

@@ -278,64 +278,65 @@ def render_gru_info(info: dict | None = None):
     """
     import pandas as pd
     import streamlit as st
+    from i18n import t
 
     info = info or {}
-    st.markdown("#### Tentang Metode: Gated Recurrent Unit (GRU)")
-    st.markdown(
+    st.markdown(t("#### Tentang Metode: Gated Recurrent Unit (GRU)"))
+    st.markdown(t(
         "**GRU** adalah jenis *recurrent neural network* untuk data berurutan (deret waktu). Ia membaca "
         "beberapa periode sebelumnya secara berurutan sambil membawa *hidden state* sebagai 'ingatan', lalu "
         "dipakai untuk memprediksi periode berikutnya. GRU memakai dua gerbang — **update gate** dan "
         "**reset gate** — untuk memutuskan informasi lama mana yang dipertahankan atau dilupakan. Pada sistem "
         "ini, GRU memprediksi nilai **S (infiltrasi, mm)** satu periode ke depan dari riwayat hasil "
         "klasifikasi tutupan lahan."
-    )
+    ))
 
-    st.markdown("**1. Persamaan GRU pada tiap langkah waktu t**")
+    st.markdown(t("**1. Persamaan GRU pada tiap langkah waktu t**"))
     st.latex(r"z_t = \sigma\big(W_z x_t + U_z h_{t-1} + b_z\big)\quad\text{(update gate)}")
     st.latex(r"r_t = \sigma\big(W_r x_t + U_r h_{t-1} + b_r\big)\quad\text{(reset gate)}")
-    st.latex(r"\tilde{h}_t = \tanh\big(W_h x_t + U_h (r_t \odot h_{t-1}) + b_h\big)\quad\text{(kandidat state)}")
+    st.latex(r"\tilde{h}_t = \tanh\big(W_h x_t + U_h (r_t \odot h_{t-1}) + b_h\big)\quad\text{(" + t("kandidat state") + ")}")
     st.latex(r"h_t = (1 - z_t)\odot h_{t-1} + z_t \odot \tilde{h}_t")
-    st.caption(
+    st.caption(t(
         "x_t = fitur periode ke-t, h_t = hidden state, σ = sigmoid, ⊙ = perkalian elemen. "
         "Jumlah elemen h_t adalah **hidden size**."
-    )
+    ))
 
-    st.markdown("**2. Arsitektur model di sistem ini**")
-    st.markdown(
+    st.markdown(t("**2. Arsitektur model di sistem ini**"))
+    st.markdown(t(
         "- **Input sekuens**: `lookback` periode terakhir × 4 fitur (%Pervious, %Half-Pervious, %Impervious, CN komposit).\n"
         "- **Lapisan GRU** (`hidden size` unit) → menghasilkan hidden state terakhir.\n"
         "- **Digabung** dengan penanda bulan periode target: sin dan cos bulan.\n"
         "- **Dense (1 unit)** → nilai S yang diprediksi.\n"
         "- Dilatih dengan loss **MSE** dan optimizer **Adam**."
-    )
-    st.latex(r"\sin\!\Big(\frac{2\pi\,m}{12}\Big),\ \cos\!\Big(\frac{2\pi\,m}{12}\Big)\qquad m=\text{bulan periode target}")
+    ))
+    st.latex(r"\sin\!\Big(\frac{2\pi\,m}{12}\Big),\ \cos\!\Big(\frac{2\pi\,m}{12}\Big)\qquad m=\text{" + t("bulan periode target") + "}")
     st.latex(r"\hat{S}_{t+1} = W_o\,[\,h_t\ ;\ \sin,\cos\,] + b_o")
 
-    st.markdown("**3. Standardisasi data (Z-score)**")
+    st.markdown(t("**3. Standardisasi data (Z-score)**"))
     st.latex(r"z = \frac{x-\mu}{\sigma}")
-    st.caption("μ dan σ dihitung dari data latih saja, lalu dipakai juga untuk data uji dan prediksi.")
+    st.caption(t("μ dan σ dihitung dari data latih saja, lalu dipakai juga untuk data uji dan prediksi."))
 
-    st.markdown("**4. Nilai yang diprediksi: S (Potential Maximum Retention)**")
+    st.markdown(t("**4. Nilai yang diprediksi: S (Potential Maximum Retention)**"))
     st.latex(r"CN_{komposit} = \frac{\sum_i \%luas_i \times CN_i}{100}\qquad S = \frac{25400}{CN_{komposit}} - 254")
-    st.caption("CN per kelas (HSG kelas C): Pervious = 74, Half-Pervious = 85, Impervious = 98. S makin kecil berarti lahan makin kedap.")
+    st.caption(t("CN per kelas (HSG kelas C): Pervious = 74, Half-Pervious = 85, Impervious = 98. S makin kecil berarti lahan makin kedap."))
 
-    st.markdown("**5. Metrik evaluasi**")
+    st.markdown(t("**5. Metrik evaluasi**"))
     st.latex(r"MAE = \frac{1}{n}\sum_{i=1}^{n}|y_i-\hat{y}_i|\qquad RMSE = \sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat{y}_i)^2}")
     st.latex(r"MAPE = \frac{100\%}{n}\sum_{i=1}^{n}\left|\frac{y_i-\hat{y}_i}{y_i}\right|\qquad R^2 = 1-\frac{\sum (y_i-\hat{y}_i)^2}{\sum (y_i-\bar{y})^2}")
-    st.caption("MAE, RMSE, dan MAPE: makin kecil makin baik. R²: makin mendekati 1 makin baik (bisa negatif jika model lebih buruk dari sekadar rata-rata).")
+    st.caption(t("MAE, RMSE, dan MAPE: makin kecil makin baik. R²: makin mendekati 1 makin baik (bisa negatif jika model lebih buruk dari sekadar rata-rata)."))
 
     st.divider()
-    st.markdown("#### Informasi Model Terpilih")
+    st.markdown(t("#### Informasi Model Terpilih"))
     hp = info.get("hyperparameter") or {}
     if not info and not hp:
-        st.info("Pilih model di tab Evaluasi untuk melihat parameter dan metrik pelatihannya.")
+        st.info(t("Pilih model di tab Evaluasi untuk melihat parameter dan metrik pelatihannya."))
         return
 
     rows = []
 
     def add(item, val):
         if val not in (None, "", []):
-            rows.append({"Item": item, "Nilai": str(val)})
+            rows.append({"Item": t(item), t("Nilai"): str(val)})
 
     add("Nama model", info.get("nama_model"))
     add("Metode", "GRU")
@@ -352,7 +353,7 @@ def render_gru_info(info: dict | None = None):
     mt = (info.get("metrik_training") or {})
     train_m, test_m = mt.get("train"), mt.get("test")
     if train_m or test_m:
-        st.write("**Performa Saat Pelatihan (Benchmark)**")
+        st.write(t("**Performa Saat Pelatihan (Benchmark)**"))
         nama = {"mae": "MAE", "rmse": "RMSE", "mape": "MAPE (%)", "r2": "R²"}
 
         def _v(d, k):
@@ -360,7 +361,7 @@ def render_gru_info(info: dict | None = None):
             return round(v, 4) if isinstance(v, (int, float)) else None
 
         st.dataframe(
-            pd.DataFrame([{"Metrik": lbl, "Train": _v(train_m, k), "Test": _v(test_m, k)} for k, lbl in nama.items()]),
+            pd.DataFrame([{t("Metrik"): lbl, "Train": _v(train_m, k), "Test": _v(test_m, k)} for k, lbl in nama.items()]),
             hide_index=True, width="stretch",
         )
-        st.caption("Gunakan sebagai tolok ukur: hasil evaluasi yang jauh lebih buruk dari nilai Test di atas menandakan model perlu dilatih ulang.")
+        st.caption(t("Gunakan sebagai tolok ukur: hasil evaluasi yang jauh lebih buruk dari nilai Test di atas menandakan model perlu dilatih ulang."))

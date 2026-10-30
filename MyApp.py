@@ -1,9 +1,10 @@
 from pathlib import Path
 
 import streamlit as st
-from style import inject_css
+from style import inject_css, footer
 
 import auth
+from i18n import t, pilih_bahasa, terapkan_cookie_bahasa
 
 # Pulihkan login dari cookie bila sesi baru (mis. setelah refresh halaman)
 if not st.session_state.get("user"):
@@ -14,7 +15,7 @@ if not st.session_state.get("user"):
 user = st.session_state.get("user")  # None = belum login
 
 st.set_page_config(
-    page_title="CiliWatch — Klasifikasi & Prediksi Infiltrasi DAS Ciliwung",
+    page_title="CiliWatch — " + t("Klasifikasi & Prediksi Infiltrasi DAS Ciliwung"),
     page_icon="🌊",
     layout="wide",
     initial_sidebar_state="expanded" if user else "collapsed",
@@ -22,6 +23,7 @@ st.set_page_config(
 
 inject_css()
 auth.terapkan_cookie_tertunda()  # pasang/hapus cookie login bila ada yang tertunda
+terapkan_cookie_bahasa()         # simpan pilihan bahasa ke cookie bila baru diganti
 
 # Logo + nama CiliWatch di paling atas sidebar (di atas menu "Umum").
 # st.logo menaruhnya di atas navigasi; icon_image dipakai saat sidebar dilipat.
@@ -67,8 +69,8 @@ if not user:
         unsafe_allow_html=True,
     )
     pages = [
-        st.Page("welcome.py", title="Login", icon="🌊", default=True),
-        st.Page("register.py", title="Register", icon="📝"),
+        st.Page("welcome.py", title=t("Masuk"), icon="🌊", default=True),
+        st.Page("register.py", title=t("Daftar"), icon="📝"),
     ]
     pg = st.navigation(pages, position="hidden")
 else:
@@ -78,33 +80,43 @@ else:
         return list(halaman) if is_admin else []
 
     pages = {
-        "Umum": [
-            st.Page("home.py", title="Home", icon="🏠", default=True),
+        t("Umum"): [
+            st.Page("home.py", title=t("Beranda"), icon="🏠", default=True),
         ],
-        "Data Preparation": _admin_only(
-            st.Page("preprocessing_mcd.py", title="Pre-processing (MCD)", icon="⚙️"),
+        t("Persiapan Data"): _admin_only(
+            st.Page("preprocessing_mcd.py", title=t("Pra-pemrosesan (MCD)"), icon="⚙️"),
         ),
-        "Classification": _admin_only(
-            st.Page("train_classification_model.py", title="Train Classification Model", icon="🧠"),
-            st.Page("evaluate_classification_model.py", title="Evaluate Classification Model", icon="📊"),
+        t("Klasifikasi"): _admin_only(
+            st.Page("train_classification_model.py", title=t("Latih Model Klasifikasi"), icon="🧠"),
+            st.Page("evaluate_classification_model.py", title=t("Evaluasi Model Klasifikasi"), icon="📊"),
         ) + [
-            st.Page("land_cover_classification.py", title="Land Cover Classification", icon="🌳"),
+            st.Page("land_cover_classification.py", title=t("Klasifikasi Tutupan Lahan"), icon="🌳"),
         ],
-        "Prediction": _admin_only(
-            st.Page("train_infiltration_model.py", title="Train Infiltration Model", icon="💧"),
-            st.Page("evaluate_infiltration_model.py", title="Evaluate Infiltration Model", icon="📉"),
+        t("Prediksi"): _admin_only(
+            st.Page("train_infiltration_model.py", title=t("Latih Model Infiltrasi"), icon="💧"),
+            st.Page("evaluate_infiltration_model.py", title=t("Evaluasi Model Infiltrasi"), icon="📉"),
         ) + [
-            st.Page("infiltration_prediction.py", title="Infiltration Prediction", icon="🌊"),
+            st.Page("infiltration_prediction.py", title=t("Prediksi Infiltrasi"), icon="🌊"),
         ],
         "Admin": _admin_only(
-            st.Page("kelola_pengguna.py", title="Kelola Pengguna", icon="👥"),
+            st.Page("kelola_pengguna.py", title=t("Kelola Pengguna"), icon="👥"),
         ),
-        "Informasi": [
-            st.Page("about.py", title="About", icon="ℹ️"),
-            st.Page("help.py", title="Help", icon="❓"),
+        t("Informasi"): [
+            st.Page("about.py", title=t("Tentang"), icon="ℹ️"),
+            st.Page("help.py", title=t("Bantuan"), icon="❓"),
         ],
     }
     pages = {k: v for k, v in pages.items() if v}  # buang grup menu yang kosong (mis. untuk user biasa)
     pg = st.navigation(pages)
+
+    # Pilihan bahasa (tombol ID / EN). Isi sidebar buatan sendiri dirender Streamlit di bawah menu,
+    # jadi dipindah ke atas menu (setelah logo) lewat CSS `order` di style.py.
+    with st.sidebar:
+        pilih_bahasa("pilih_bahasa_sidebar")
+
+# Footer dirender SEBELUM halaman dijalankan (st.stop() di halaman membuang semua elemen sesudahnya),
+# lalu dipindah ke paling bawah lewat CSS `order` (lihat .st-key-app_footer di style.py).
+with st.container(key="app_footer"):
+    footer()
 
 pg.run()

@@ -1,17 +1,19 @@
 import streamlit as st
 from style import page_header, placeholder_content
+from i18n import t
 
 page_header(
-    "Pre-processing (MCD)",
+    t("Pra-pemrosesan (MCD)"),
 )
 
-st.caption(
+st.caption(t(
     "Input: file parquet atau CSV ground truth (kolom NDVI, MNDWI, EVI, ENDISI, LABEL, dan KECAMATAN bila ada). "
     "Karena ukurannya besar (GB-an), diarahkan lewat path file, bukan upload."
-)
+))
 
 FEATURES = ["NDVI", "MNDWI", "EVI", "ENDISI"]
 CLASSES = ["Pervious", "Half-Pervious", "Impervious"]
+BATCH = 200_000  # sama dengan BATCH_SIZE di notebook Colab (batas batch ikut menentukan urutan angka acak)
 _NORM_MAP = {c.strip().lower().replace(" ", "-"): c for c in CLASSES}
 
 
@@ -32,7 +34,7 @@ class _PQSource:
         self.n_groups = self.pf.metadata.num_row_groups
 
     def frames(self, cols):
-        for batch in self.pf.iter_batches(batch_size=250_000, columns=cols):
+        for batch in self.pf.iter_batches(batch_size=BATCH, columns=cols):
             yield batch.to_pandas()
 
 
@@ -44,13 +46,13 @@ class _CSVSource:
         self.names = list(pd.read_csv(src, nrows=0).columns)
         if hasattr(src, "seek"):
             src.seek(0)
-        self.n_groups = max(int(ukuran // (60 * 250_000)), 1)  # perkiraan jumlah chunk
+        self.n_groups = max(int(ukuran // (60 * BATCH)), 1)  # perkiraan jumlah chunk
 
     def frames(self, cols):
         import pandas as pd
         if hasattr(self.src, "seek"):
             self.src.seek(0)
-        for chunk in pd.read_csv(self.src, usecols=cols, chunksize=250_000):
+        for chunk in pd.read_csv(self.src, usecols=cols, chunksize=BATCH):
             yield chunk
 
 
@@ -78,36 +80,37 @@ def iter_frames(sources, kec_filter, want_kec):
 
 def render_result(r):
     """Render hasil MCD dari dict (dipakai baik langsung setelah proses maupun dari session_state)."""
-    st.success(f"Dijalankan pada {r['waktu']} — selesai membaca {r['total_baris']:,} baris dari file.")
+    st.success(t("Dijalankan pada {waktu} — selesai membaca {n} baris dari file.", waktu=r['waktu'], n=f"{r['total_baris']:,}"))
     _kc = r.get("kecamatan", "semua")
-    st.caption("Kecamatan dipakai: " + ("semua kecamatan di file" if _kc == "semua" else ", ".join(_kc)))
+    st.caption(t("Kecamatan dipakai: ") + (t("semua kecamatan di file") if _kc == "semua" else ", ".join(_kc)))
 
-    st.write("**Hasil Fitting MCD per Kelas (dari sampel)**")
+    st.write(t("**Hasil Fitting MCD per Kelas (dari sampel)**"))
     cols = st.columns(len(CLASSES))
     for col, c in zip(cols, CLASSES):
         with col:
             if c in r["sample_outlier"]:
-                st.metric(f"{c} — Outlier (di sampel)", f"{r['sample_outlier'][c]:,} / {r['sample_size'][c]:,}")
+                st.metric(t("{c} — Outlier (di sampel)", c=c), f"{r['sample_outlier'][c]:,} / {r['sample_size'][c]:,}")
             else:
-                st.warning(f"{c}: sampel terlalu sedikit.")
+                st.warning(t("{c}: sampel terlalu sedikit.", c=c))
 
     if r.get("total_inlier"):
-        st.write("**Hasil Akhir — Inlier vs Outlier (seluruh dataset)**")
+        st.write(t("**Hasil Akhir — Inlier vs Outlier (seluruh dataset)**"))
         cols2 = st.columns(len(CLASSES))
         for col, c in zip(cols2, CLASSES):
             with col:
                 st.metric(f"{c} — Inlier", f"{r['total_inlier'].get(c, 0):,}")
                 st.metric(f"{c} — Outlier", f"{r['total_outlier'].get(c, 0):,}")
 
-        st.info(
-            f"Dataset bersih (semua inlier, {sum(r['total_inlier'].values()):,} baris) "
-            f"disimpan ke: `{r['output_path']}` — siap dipakai di Train Classification Model."
-        )
+        st.info(t(
+            "Dataset bersih (semua inlier, {n} baris) "
+            "disimpan ke: `{path}` — siap dipakai di Latih Model Klasifikasi.",
+            n=f"{sum(r['total_inlier'].values()):,}", path=r['output_path'],
+        ))
 
 
 mode = st.radio(
-    "Sumber data",
-    ["Folder per kecamatan (path)", "Path file gabungan"],
+    t("Sumber data"),
+    ["Folder per kecamatan (path)", "Path file gabungan"], format_func=t,
     horizontal=True, key="mcd_mode",
 )
 
@@ -123,11 +126,11 @@ def _kunci(teks):
 if mode == "Folder per kecamatan (path)":
     import os as _osf
     _folder = st.text_input(
-        "Path folder berisi file per kecamatan (parquet/csv)",
+        t("Path folder berisi file per kecamatan (parquet/csv)"),
         placeholder=r"C:\SKRIPSI\DATA\Per_Kecamatan\parquet",
         key="mcd_folder",
-        help="Folder hasil Colab (Per_Kecamatan/parquet atau /csv). File dibaca langsung dari disk, "
-             "tanpa upload, jadi aman untuk file berukuran GB.",
+        help=t("Folder hasil Colab (Per_Kecamatan/parquet atau /csv). File dibaca langsung dari disk, "
+               "tanpa upload, jadi aman untuk file berukuran GB."),
     )
     _peta = {}
     _folder_ok = bool(_folder) and _osf.path.isdir(_folder)
@@ -136,13 +139,13 @@ if mode == "Folder per kecamatan (path)":
             if _fn.lower().endswith((".parquet", ".csv")):
                 _peta.setdefault(_kunci(_fn.rsplit(".", 1)[0]), _osf.path.join(_folder, _fn))
     elif _folder:
-        st.error("Folder tidak ditemukan.")
+        st.error(t("Folder tidak ditemukan."))
 
     # Dropdown selalu tampil dengan 42 kecamatan; kecamatan tanpa file di folder ditandai saat dipilih.
     _dipilih = st.multiselect(
-        "Kecamatan yang dipakai", options=DAFTAR_KECAMATAN, key="mcd_kec_folder",
-        help="Pilih satu atau beberapa kecamatan. File-nya dicari di folder di atas "
-             "(mis. BOJONG_GEDE.parquet untuk Bojong Gede).",
+        t("Kecamatan yang dipakai"), options=DAFTAR_KECAMATAN, key="mcd_kec_folder",
+        help=t("Pilih satu atau beberapa kecamatan. File-nya dicari di folder di atas "
+               "(mis. BOJONG_GEDE.parquet untuk Bojong Gede)."),
     )
     _hilang_pilih = []
     for _k in _dipilih:
@@ -151,21 +154,21 @@ if mode == "Folder per kecamatan (path)":
         else:
             _hilang_pilih.append(_k)
     if _dipilih and not _folder_ok and not _folder:
-        st.caption("Isi path folder di atas supaya file kecamatan terpilih bisa ditemukan.")
+        st.caption(t("Isi path folder di atas supaya file kecamatan terpilih bisa ditemukan."))
     if _folder_ok and _hilang_pilih:
-        st.warning("File tidak ditemukan di folder untuk: " + ", ".join(_hilang_pilih))
+        st.warning(t("File tidak ditemukan di folder untuk: ") + ", ".join(_hilang_pilih))
     if folder_files:
         _mb = sum(_osf.path.getsize(v) for v in folder_files.values()) / 1e6
-        st.caption(f"{len(folder_files)} kecamatan siap — total {_mb:,.0f} MB, dibaca bertahap dari disk.")
+        st.caption(t("{n} kecamatan siap — total {mb} MB, dibaca bertahap dari disk.", n=len(folder_files), mb=f"{_mb:,.0f}"))
 
 else:
     file_path = st.text_input(
-        "Path file ground truth — (parquet/csv)",
+        t("Path file ground truth — (parquet/csv)"),
         placeholder=r"C:\SKRIPSI\DATA\groundtruth_gabungan.parquet",
         key="mcd_file_path",
     )
 
-@st.cache_data(show_spinner="Membaca daftar kecamatan dari file...")
+@st.cache_data(show_spinner=t("Membaca daftar kecamatan dari file..."))
 def daftar_kecamatan(path, mtime):
     """Daftar KECAMATAN unik — dibaca per row group (hanya kolom KECAMATAN), ringan di RAM."""
     uniq = set()
@@ -193,52 +196,52 @@ if mode == "Path file gabungan" and file_path and _os.path.isfile(file_path):
         _daftar = daftar_kecamatan(file_path, _os.path.getmtime(file_path))
     except Exception as _e:
         _daftar = []
-        st.warning(f"Gagal membaca daftar kecamatan: {_e}")
+        st.warning(t("Gagal membaca daftar kecamatan: {e}", e=_e))
     if _daftar:
         kec_pilihan = st.multiselect(
-            "Kecamatan yang dipakai",
+            t("Kecamatan yang dipakai"),
             options=_daftar,
             default=_daftar,
             key=f"mcd_kecamatan_{abs(hash(file_path))}",
-            help="Hanya baris dari kecamatan terpilih yang diproses MCD dan masuk ke file hasil bersih. "
-                 "Hasil ini otomatis menjadi input Train Classification Model.",
+            help=t("Hanya baris dari kecamatan terpilih yang diproses MCD dan masuk ke file hasil bersih. "
+                   "Hasil ini otomatis menjadi input Latih Model Klasifikasi."),
         )
         if len(kec_pilihan) == len(_daftar):
             kec_pilihan = None  # semua dipilih = tanpa filter
     else:
-        st.caption("File ini tidak memiliki kolom KECAMATAN — seluruh data diproses.")
+        st.caption(t("File ini tidak memiliki kolom KECAMATAN — seluruh data diproses."))
 
 output_path = st.text_input(
-    "Path untuk menyimpan hasil bersih (inlier saja) — (parquet/csv)",
+    t("Path untuk menyimpan hasil bersih (inlier saja) — (parquet/csv)"),
     placeholder=r"C:\SKRIPSI\DATA\groundtruth_bersih_mcd.parquet",
     key="mcd_output_path",
 )
 
 sample_per_class = st.select_slider(
-    "Maks. sampel per kelas untuk fitting MCD",
+    t("Maks. sampel per kelas untuk fitting MCD"),
     options=[5000, 10000, 20000, 50000, 100000],
     value=20000,
     key="mcd_sample_per_class",
-    help="Dataset bisa ratusan juta baris, tidak mungkin di-load penuh. MCD di-fit dari sampel acak "
-         "representatif per kelas agar tetap ringan diproses.",
+    help=t("Dataset bisa ratusan juta baris, tidak mungkin di-load penuh. MCD di-fit dari sampel acak "
+           "representatif per kelas agar tetap ringan diproses."),
 )
 
-st.caption(
+st.caption(t(
     "Minimum Covariance Determinant (MCD) mengestimasi pusat dan sebaran data secara robust terhadap outlier. "
     "Setiap observasi dinilai dari jarak Mahalanobis robust terhadap distribusi kelasnya, dan ditandai sebagai "
     "outlier jika melampaui ambang chi-square pada tingkat signifikansi 2,5%. Parameter metode ini bersifat tetap."
-)
+))
 
-if st.button("Jalankan Deteksi Outlier (MCD)", type="primary"):
+if st.button(t("Jalankan Deteksi Outlier (MCD)"), type="primary"):
     if mode == "Path file gabungan" and not file_path:
-        st.error("Isi path file parquet terlebih dahulu.")
+        st.error(t("Isi path file parquet terlebih dahulu."))
     elif mode == "Folder per kecamatan (path)" and not folder_files:
-        st.error("Isi path folder lalu pilih minimal satu kecamatan.")
+        st.error(t("Isi path folder lalu pilih minimal satu kecamatan."))
     else:
         try:
             import os
             if mode == "Path file gabungan" and not os.path.isfile(file_path):
-                st.error(f"File tidak ditemukan: `{file_path}`")
+                st.error(t("File tidak ditemukan: `{path}`", path=file_path))
                 st.stop()
 
             import datetime
@@ -258,34 +261,49 @@ if st.button("Jalankan Deteksi Outlier (MCD)", type="primary"):
                 kec_dipakai = None
             n_row_groups = max(sum(p_.n_groups for _, p_ in sources), 1)
             if kec_dipakai is not None and len(kec_dipakai) == 0:
-                st.error("Pilih minimal satu kecamatan.")
+                st.error(t("Pilih minimal satu kecamatan."))
                 st.stop()
-            per_batch_cap = max(sample_per_class // n_row_groups + 5, 5)
-            rng = np.random.default_rng(42)
+            # Alur disamakan PERSIS dengan notebook Colab (MCD full-streaming):
+            #  Tahap 1: satu kali scan -> mean/std GLOBAL semua baris + reservoir sampling per kelas
+            #           (kapasitas = sample_per_class, seed 42, urutan kelas = CLASSES di tiap batch);
+            #  Tahap 2: fitur sampel distandarisasi pakai mean/std global, lalu MinCovDet(random_state=42) per kelas;
+            #  Tahap 3: scan ulang, jarak robust dari fitur float32 terstandarisasi, outlier bila RD > sqrt(chi2 0,975);
+            #           inlier ditulis per batch, dikelompokkan per kelas (urutan CLASSES) — sama seperti file Colab.
+            from sampling import Reservoir
+            res = Reservoir(sample_per_class, len(FEATURES), seed=42, dtype=np.float64)
+            jumlah_jml = np.zeros(len(FEATURES), dtype=np.float64)
+            jumlah_kuadrat = np.zeros(len(FEATURES), dtype=np.float64)
+            n_stat = 0
 
-            reservoirs = {c: [] for c in CLASSES}
-            seen = {c: 0 for c in CLASSES}
-
-            progress = st.progress(0.0, text="Membaca & sampling data...")
-            for i, df in enumerate(iter_frames(sources, kec_dipakai, want_kec=False)):
+            def _siapkan(df):
+                df = df.dropna(subset=FEATURES + ["LABEL"])
                 df["LABEL"] = normalize_label(df["LABEL"])
-                counts = df["LABEL"].value_counts()
+                return df
+
+            progress = st.progress(0.0, text=t("Membaca & sampling data..."))
+            for i, df in enumerate(iter_frames(sources, kec_dipakai, want_kec=False)):
+                df = df.dropna(subset=FEATURES + ["LABEL"])
+                X_b = df[FEATURES].to_numpy(dtype=np.float64)
+                n_stat += len(X_b)
+                jumlah_jml += X_b.sum(axis=0)
+                jumlah_kuadrat += (X_b ** 2).sum(axis=0)
+                label = normalize_label(df["LABEL"]).to_numpy()
                 for c in CLASSES:
-                    seen[c] += int(counts.get(c, 0))
-                    if len(reservoirs[c]) >= sample_per_class:
-                        continue
-                    sub = df.loc[df["LABEL"] == c, FEATURES].to_numpy()
-                    if len(sub) == 0:
-                        continue
-                    take = min(per_batch_cap, len(sub), sample_per_class - len(reservoirs[c]))
-                    idx = rng.choice(len(sub), size=take, replace=False)
-                    reservoirs[c].extend(sub[idx])
-                progress.progress(min((i + 1) / n_row_groups, 1.0), text=f"Row group {i+1}/{n_row_groups}")
+                    res.tambah(c, X_b[label == c])
+                progress.progress(min((i + 1) / n_row_groups, 1.0), text=f"Batch {i+1}/{n_row_groups}")
             progress.empty()
+
+            if n_stat == 0:
+                st.error(t("Tidak ada data yang bisa disampling dari file ini."))
+                st.stop()
+            mean_global = jumlah_jml / n_stat
+            std_global = np.sqrt(jumlah_kuadrat / n_stat - mean_global ** 2)
+            ambang_rd = np.sqrt(chi2.ppf(0.975, df=len(FEATURES)))
+            sampel = res.hasil()
 
             result = {
                 "waktu": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                "total_baris": sum(seen.values()),
+                "total_baris": int(n_stat),
                 "sample_outlier": {},
                 "sample_size": {},
                 "output_path": output_path,
@@ -293,44 +311,41 @@ if st.button("Jalankan Deteksi Outlier (MCD)", type="primary"):
             }
 
             mcd_models = {}
-            thresholds = {}
             for c in CLASSES:
-                X = np.array(reservoirs[c])
-                if len(X) < 20:
+                X = sampel.get(c)
+                if X is None or len(X) < 20:
                     continue
-                mcd = MinCovDet(support_fraction=None, random_state=42).fit(X)  # None = h = (n+p+1)/2, sesuai skripsi
-                dist2 = mcd.mahalanobis(X)
-                threshold = chi2.ppf(0.975, df=X.shape[1])
+                X_s = (X - mean_global) / std_global
+                mcd = MinCovDet(random_state=42).fit(X_s)  # support_fraction bawaan: h = (n+p+1)/2, sesuai skripsi
                 mcd_models[c] = mcd
-                thresholds[c] = threshold
-                result["sample_outlier"][c] = int((dist2 > threshold).sum())
+                result["sample_outlier"][c] = int((np.sqrt(mcd.mahalanobis(X_s)) > ambang_rd).sum())
                 result["sample_size"][c] = len(X)
 
-            # --- Tahap 2: scan ulang SELURUH file, terapkan threshold, simpan semua inlier ---
+            # --- Tahap 3: scan ulang SELURUH file, terapkan ambang, simpan semua inlier ---
             if mcd_models and output_path:
                 total_inlier = {c: 0 for c in CLASSES}
                 total_outlier = {c: 0 for c in CLASSES}
                 writer = None
 
-                progress2 = st.progress(0.0, text="Menerapkan threshold ke seluruh dataset...")
+                progress2 = st.progress(0.0, text=t("Menerapkan threshold ke seluruh dataset..."))
                 for i, df in enumerate(iter_frames(sources, kec_dipakai, want_kec=True)):
-                    df["LABEL"] = normalize_label(df["LABEL"])
-                    keep_mask = np.zeros(len(df), dtype=bool)
+                    df = _siapkan(df)
+                    bagian = []
                     for c in CLASSES:
                         if c not in mcd_models:
                             continue
-                        idx_c = df["LABEL"] == c
-                        if idx_c.sum() == 0:
+                        sub = df[df["LABEL"] == c]
+                        if len(sub) == 0:
                             continue
-                        dist2_full = mcd_models[c].mahalanobis(df.loc[idx_c, FEATURES].to_numpy())
-                        is_out = dist2_full > thresholds[c]
+                        X_s = ((sub[FEATURES].to_numpy(dtype=np.float32) - mean_global) / std_global).astype(np.float32)
+                        is_out = np.sqrt(mcd_models[c].mahalanobis(X_s)) > ambang_rd
                         total_outlier[c] += int(is_out.sum())
                         total_inlier[c] += int((~is_out).sum())
-                        keep_idx = df.index[idx_c][~is_out]
-                        keep_mask[df.index.get_indexer(keep_idx)] = True
+                        bagian.append(sub[~is_out])
 
-                    clean_batch = df.loc[keep_mask]
-                    if len(clean_batch) > 0:
+                    clean_batch = pd.concat(bagian, ignore_index=True) if bagian else None
+                    if clean_batch is not None and len(clean_batch) > 0:
+                        clean_batch = clean_batch.astype({f: np.float32 for f in FEATURES})
                         if output_path.lower().endswith(".csv"):
                             clean_batch.to_csv(output_path, mode="a" if writer else "w",
                                                header=writer is None, index=False)
@@ -341,7 +356,7 @@ if st.button("Jalankan Deteksi Outlier (MCD)", type="primary"):
                                 writer = pq.ParquetWriter(output_path, table.schema)
                             writer.write_table(table)
 
-                    progress2.progress(min((i + 1) / n_row_groups, 1.0), text=f"Row group {i+1}/{n_row_groups}")
+                    progress2.progress(min((i + 1) / n_row_groups, 1.0), text=f"Batch {i+1}/{n_row_groups}")
 
                 if writer is not None and writer != "csv":
                     writer.close()
@@ -350,15 +365,15 @@ if st.button("Jalankan Deteksi Outlier (MCD)", type="primary"):
                 result["total_inlier"] = total_inlier
                 result["total_outlier"] = total_outlier
             elif mcd_models and not output_path:
-                st.warning("Isi path output untuk menjalankan tahap penerapan threshold ke seluruh dataset.")
+                st.warning(t("Isi path output untuk menjalankan tahap penerapan threshold ke seluruh dataset."))
 
             # Simpan ke session_state supaya tetap tampil walau pindah halaman
             st.session_state["mcd_result"] = result
 
         except ImportError as e:
-            st.error(f"Library belum lengkap ({e}). Jalankan: `pip install pyarrow scikit-learn scipy pandas numpy`.")
+            st.error(t("Library belum lengkap ({e}). Jalankan: `{cmd}`.", e=e, cmd="pip install pyarrow scikit-learn scipy pandas numpy"))
         except Exception as e:
-            st.error(f"Terjadi kesalahan: {e}")
+            st.error(t("Terjadi kesalahan: {e}", e=e))
 
 # Tampilkan hasil terakhir (tetap ada walau pindah halaman & balik lagi,
 # karena disimpan di session_state — hilang cuma kalau browser di-refresh)

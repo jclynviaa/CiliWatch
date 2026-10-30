@@ -2,6 +2,7 @@ import matplotlib
 matplotlib.use("Agg")  # backend non-GUI — mencegah proses nyangkut saat app dihentikan
 
 import streamlit as st
+from i18n import t
 
 
 def inject_css():
@@ -14,6 +15,16 @@ def inject_css():
             --amber: #F2B134; --orange: #E8833A; --bg: #EAF0F4; --line: #D5E0E8;
         }
         .stApp { background-color: var(--bg); }
+
+        /* Header bawaan Streamlit: sembunyikan tombol Deploy & menu titik tiga, latar dibuat transparan.
+           Header-nya sendiri TIDAK disembunyikan karena tombol buka-sidebar (saat dilipat) ada di sana. */
+        [data-testid="stAppDeployButton"], [data-testid="stMainMenu"] { display: none !important; }
+        [data-testid="stHeader"] { background: transparent !important; }
+        /* konten dinaikkan (padding atas bawaan ±6rem). Header yang mengambang di atasnya dibuat tembus klik
+           supaya tidak menghalangi tombol halaman (mis. tombol user), kecuali tombol di header itu sendiri. */
+        .block-container { padding-top: 1.5rem !important; }
+        [data-testid="stHeader"] { pointer-events: none; }
+        [data-testid="stHeader"] button, [data-testid="stHeader"] a { pointer-events: auto; }
 
         /* ---------- Sidebar: navy gelap seperti halaman login ---------- */
         section[data-testid="stSidebar"],
@@ -86,10 +97,7 @@ def inject_css():
             color: #475569;
             font-size: 0.95rem;
             margin-bottom: 22px;
-            max-width: 760px;
         }
-        /* caption di area utama dibatasi lebarnya supaya turun ke bawah, tidak memanjang ke samping */
-        [data-testid="stMain"] [data-testid="stCaptionContainer"] { max-width: 760px; }
 
         /* ---------- Tombol, tab, slider ---------- */
         button[kind="primary"], [data-testid="stBaseButton-primary"], [data-testid="stFormSubmitButton"] button {
@@ -162,6 +170,62 @@ def inject_css():
             margin-bottom: 18px;
         }
 
+        /* ---------- Footer (sama di semua halaman) ---------- */
+        /* footer dirender sebelum isi halaman, lalu dipindah ke urutan paling akhir di kolom utama
+           (class key bisa ada di container itu sendiri atau di pembungkusnya — dua-duanya dicakup) */
+        .st-key-app_footer,
+        [data-testid="stLayoutWrapper"]:has(> .st-key-app_footer) { order: 9999; }
+        .app-footer {
+            position: relative; overflow: hidden;
+            margin-top: 48px; padding: 30px 36px; border-radius: 16px;
+            background: linear-gradient(115deg, #0a2f47 0%, #0B3C5D 45%, #14707a 100%);
+            box-shadow: 0 6px 18px rgba(11,60,93,0.18);
+            display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+            color: #DCEBF1; font-size: 0.82rem; line-height: 1.7;
+        }
+        /* tulisan besar bergaris tipis di tengah (watermark) */
+        .app-footer .af-watermark {
+            position: absolute; left: 50%; top: 50%; transform: translate(-50%, -42%);
+            font-size: 7.5rem; font-weight: 800; letter-spacing: 2px; white-space: nowrap; line-height: 1;
+            color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,0.16); pointer-events: none;
+        }
+        .app-footer .af-brand { position: relative; display: flex; align-items: center; gap: 12px; }
+        .app-footer .af-icon { background: #ffffff; border-radius: 10px; padding: 5px; line-height: 0; flex-shrink: 0; }
+        .app-footer .af-icon img { height: 30px; width: auto; display: block; }
+        .app-footer .af-name { color: #ffffff; font-weight: 800; font-size: 1.1rem; line-height: 1.2; }
+        .app-footer .af-name .c2 { color: var(--mint); }
+        .app-footer .af-right { position: relative; text-align: right; }
+        @media (max-width: 640px) {
+            .app-footer { flex-direction: column; align-items: flex-start; padding: 24px; }
+            .app-footer .af-right { text-align: left; }
+            .app-footer .af-watermark { font-size: 4rem; }
+        }
+        /* kurangi ruang kosong bawaan di bawah konten supaya footer dekat dasar halaman */
+        .block-container { padding-bottom: 2rem !important; }
+
+        /* ---------- Pilihan bahasa (tombol ID / EN) ---------- */
+        /* sidebar: isi buatan sendiri dipindah ke atas menu, tepat di bawah logo */
+        [data-testid="stSidebarContent"] { display: flex; flex-direction: column; }
+        /* header (logo) & isi sidebar memakai padding kiri yang sama dari induknya -> tanpa padding tambahan */
+        [data-testid="stSidebarHeader"] { order: 0; }
+        [data-testid="stSidebarUserContent"] { order: 1; padding-top: 0.25rem !important; padding-bottom: 0.5rem !important; }
+        [data-testid="stSidebarNav"] { order: 2; }
+        /* lebar tombol = lebar kotak logo: tinggi logo 4.5rem x rasio SVG 290:64 + padding kotak 7px kiri-kanan
+           (ikuti angka 4.5rem di MyApp.py kalau ukuran logo diubah) */
+        .st-key-pilih_bahasa_sidebar { max-width: min(calc(4.5rem * 290 / 64 + 14px), 100%); }
+        /* tombol ID / EN — tombol terpilih ditandai atribut data-selected (bukan kind/testid) */
+        [class*="st-key-pilih_bahasa"] [data-testid="stButtonGroup"] button {
+            background: rgba(255,255,255,0.06) !important; border-color: rgba(255,255,255,0.28) !important;
+        }
+        [class*="st-key-pilih_bahasa"] [data-testid="stButtonGroup"] button * { color: #DCEBF1 !important; }
+        [class*="st-key-pilih_bahasa"] [data-testid="stButtonGroup"] button:hover { background: rgba(255,255,255,0.14) !important; }
+        [class*="st-key-pilih_bahasa"] [data-testid="stButtonGroup"] button[data-selected] {
+            background: linear-gradient(90deg, #F2B134, #E8833A) !important; border-color: #F2B134 !important;
+        }
+        [class*="st-key-pilih_bahasa"] [data-testid="stButtonGroup"] button[data-selected] * {
+            color: #3a2a00 !important; font-weight: 800;
+        }
+
         .legend-row {
             display: flex;
             align-items: center;
@@ -192,22 +256,52 @@ def page_header(title: str, subtitle: str = ""):
         if user:
             with st.popover(f"👤 {user['username']}"):
                 st.caption(user.get("email") or "")
-                st.caption(f"Role: {user.get('role', 'user')}")
-                if st.button("Logout", key=f"logout_{title}", width="stretch"):
+                st.caption(t("Peran: {peran}", peran=user.get("role", "user")))
+                if st.button(t("Keluar"), key=f"logout_{title}", width="stretch"):
                     import auth
                     auth.logout()
                     st.rerun()
         else:
-            st.button("👤 User / Login", width='stretch', key=f"login_{title}")
+            st.button(t("👤 Pengguna / Masuk"), width='stretch', key=f"login_{title}")
 
     st.markdown('<div class="header-gap"></div>', unsafe_allow_html=True)
     if subtitle:
         st.markdown(f'<p class="desc-text">{subtitle}</p>', unsafe_allow_html=True)
 
 
-def placeholder_content(text: str = "Konten modul ini masih dalam pengembangan."):
+def placeholder_content(text: str = ""):
     """Kotak placeholder untuk halaman yang belum diisi kontennya."""
+    text = text or t("Konten modul ini masih dalam pengembangan.")
     st.markdown(f'<div class="placeholder-box">{text}</div>', unsafe_allow_html=True)
+
+
+def footer():
+    """Footer seragam di bawah setiap halaman (dipanggil sekali dari MyApp.py)."""
+    import base64
+    import datetime
+    from pathlib import Path
+    try:
+        ikon = base64.b64encode((Path(__file__).parent / "assets" / "ciliwatch_icon.svg").read_bytes()).decode()
+        ikon_html = f'<div class="af-icon"><img src="data:image/svg+xml;base64,{ikon}" alt="CiliWatch"></div>'
+    except Exception:
+        ikon_html = ""
+    # HTML digabung tanpa indentasi/baris kosong: di Markdown, baris yang menjorok 4+ spasi dibaca sebagai blok kode
+    st.markdown(
+        "".join([
+            '<div class="app-footer">',
+            '<div class="af-watermark">CiliWatch</div>',
+            '<div class="af-brand">', ikon_html,
+            '<div><div class="af-name">Cili<span class="c2">Watch</span></div>',
+            f'<div>{t("Klasifikasi & Prediksi Infiltrasi Air DAS Ciliwung")}</div></div>',
+            '</div>',
+            '<div class="af-right">',
+            f'<div>© {datetime.date.today().year} CiliWatch · Jocelyn Novia</div>',
+            f'<div>{t("Teknik Informatika, Universitas Tarumanagara")}</div>',
+            '</div>',
+            '</div>',
+        ]),
+        unsafe_allow_html=True,
+    )
 
 
 def confusion_matrix_png(cm, classes, title="Confusion Matrix"):
@@ -226,8 +320,8 @@ def confusion_matrix_png(cm, classes, title="Confusion Matrix"):
     ax.set_yticks(range(len(classes)))
     ax.set_xticklabels(classes, rotation=20, ha="right")
     ax.set_yticklabels(classes)
-    ax.set_xlabel("Prediksi")
-    ax.set_ylabel("Aktual")
+    ax.set_xlabel(t("Prediksi"))
+    ax.set_ylabel(t("Aktual"))
     ax.set_title(title)
 
     thresh = cm.max() / 2 if cm.max() > 0 else 0
@@ -260,8 +354,8 @@ def metrik_per_kecamatan(y_true, y_pred, kecamatan):
     for k in sorted(set(kec)):
         m = kec == k
         baris.append({
-            "Kecamatan": k,
-            "Jumlah Data": int(m.sum()),
+            t("Kecamatan"): k,
+            t("Jumlah Data"): int(m.sum()),
             "Accuracy": round(float(accuracy_score(y_true[m], y_pred[m])), 4),
             "Precision": round(float(precision_score(y_true[m], y_pred[m], average="macro", zero_division=0)), 4),
             "Recall": round(float(recall_score(y_true[m], y_pred[m], average="macro", zero_division=0)), 4),

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import streamlit as st
 from style import page_header
+from i18n import t
 
 # Logo CiliWatch (SVG) disisipkan ke hero sebagai gambar inline
 _logo_path = Path(__file__).parent / "assets" / "ciliwatch_logo.svg"
@@ -13,8 +14,8 @@ except Exception:
     LOGO_HTML = "<h2>CiliWatch</h2>"
 
 page_header(
-    "Home",
-    "Halaman utama sistem: akses ke seluruh modul serta gambaran umum sistem.",
+    t("Beranda"),
+    t("Halaman utama sistem: akses ke seluruh modul serta gambaran umum sistem."),
 )
 
 # ============================================================
@@ -23,12 +24,12 @@ page_header(
 st.markdown(f"""
 <div class="hero-box">
     {LOGO_HTML}
-    <p><b>Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung</b></p>
+    <p><b>{t("Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung")}</b></p>
     <p>
-        Berdasarkan tutupan lahan, menggunakan Support Vector Machine (SVM) untuk
-        klasifikasi tutupan lahan dan Gated Recurrent Unit (GRU) untuk prediksi
-        infiltrasi, dengan pre-processing Minimum Covariance Determinant (MCD)
-        untuk menangani outlier pada data ground truth.
+        {t("Berdasarkan tutupan lahan, menggunakan Support Vector Machine (SVM) untuk "
+           "klasifikasi tutupan lahan dan Gated Recurrent Unit (GRU) untuk prediksi "
+           "infiltrasi, dengan pre-processing Minimum Covariance Determinant (MCD) "
+           "untuk menangani outlier pada data ground truth.")}
     </p>
 </div>
 """, unsafe_allow_html=True)
@@ -64,33 +65,38 @@ with col1:
     <a class="card-link" href="/preprocessing_mcd" target="_self">
         <div class="feature-card">
             <div class="icon">🗂️</div>
-            <h3>Data Preparation</h3>
-            <p>Pre-processing MCD membersihkan outlier dari dataset ground truth
-            (NDVI, MNDWI, EVI, ENDISI) sebelum dipakai untuk training.</p>
+            <h3>@@JUDUL@@</h3>
+            <p>@@DESC@@</p>
         </div>
     </a>
-    """, unsafe_allow_html=True)
+    """.replace("@@JUDUL@@", t("Persiapan Data")).replace("@@DESC@@", t("Pra-pemrosesan MCD membersihkan outlier dari dataset ground truth "
+                              "(NDVI, MNDWI, EVI, ENDISI) sebelum dipakai untuk training.")),
+        unsafe_allow_html=True)
 
 with col2:
     st.markdown("""
     <a class="card-link" href="/@@CLS@@" target="_self">
         <div class="feature-card">
             <div class="icon">🌳</div>
-            <h3>Classification</h3>
-            <p>Melatih dan mengevaluasi model SVM, lalu mengklasifikasikan tutupan lahan
-            (pervious, half-pervious, impervious) dari citra Sentinel-2.</p>
+            <h3>@@JUDUL@@</h3>
+            <p>@@DESC@@</p>
         </div>
     </a>
-    """.replace("@@CLS@@", _href_cls), unsafe_allow_html=True)
+    """.replace("@@CLS@@", _href_cls).replace("@@JUDUL@@", t("Klasifikasi")).replace("@@DESC@@", t(
+        "Melatih dan mengevaluasi model SVM, lalu mengklasifikasikan tutupan lahan "
+        "(pervious, half-pervious, impervious) dari citra Sentinel-2.")),
+        unsafe_allow_html=True)
 
 with col3:
     st.markdown("""
     <a class="card-link" href="/@@PRD@@" target="_self">
         <div class="feature-card">
             <div class="icon">💧</div>
-            <h3>Prediction</h3>
-            <p>Melatih dan mengevaluasi model GRU, lalu memprediksi nilai infiltrasi (S)
-            DAS Ciliwung per kecamatan untuk periode berikutnya.</p>
+            <h3>@@JUDUL@@</h3>
+            <p>@@DESC@@</p>
         </div>
     </a>
-    """.replace("@@PRD@@", _href_prd), unsafe_allow_html=True)
+    """.replace("@@PRD@@", _href_prd).replace("@@JUDUL@@", t("Prediksi")).replace("@@DESC@@", t(
+        "Melatih dan mengevaluasi model GRU, lalu memprediksi nilai infiltrasi (S) "
+        "DAS Ciliwung per kecamatan untuk periode berikutnya.")),
+        unsafe_allow_html=True)

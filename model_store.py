@@ -11,6 +11,7 @@ from pathlib import Path
 
 import joblib
 import streamlit as st
+from i18n import t
 
 BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models" / "classification"
@@ -107,18 +108,19 @@ class ModelHandle:
         return self.meta or basic_meta(self.load())
 
 
-def model_picker(key, label="Model SVM terlatih"):
+def model_picker(key, label=None):
     """Widget pemilih model. Return ModelHandle, atau None kalau belum ada yang dipilih."""
+    label = label or t("Model SVM terlatih")
     stored = list_models()
 
     if stored:
         source = st.radio(
-            "Sumber model", ["Model tersimpan", "Upload file (.joblib)"],
+            t("Sumber model"), ["Model tersimpan", "Upload file (.joblib)"], format_func=t,
             horizontal=True, key=f"{key}_source",
         )
     else:
         source = "Upload file (.joblib)"
-        st.info("Belum ada model tersimpan. Latih model di halaman Train Classification Model, atau upload file model.")
+        st.info(t("Belum ada model tersimpan. Latih model di halaman Latih Model Klasifikasi, atau upload file model."))
 
     if source == "Model tersimpan":
         def _label(m):
@@ -136,9 +138,9 @@ def model_picker(key, label="Model SVM terlatih"):
     try:
         bundle = joblib.load(up)
         if not isinstance(bundle, dict) or "model" not in bundle or "scaler" not in bundle:
-            raise ValueError("isi file bukan bundle model + scaler dari halaman Train Classification Model")
+            raise ValueError(t("isi file bukan bundle model + scaler dari halaman Latih Model Klasifikasi"))
     except Exception as e:
-        st.error(f"File model tidak bisa dibaca: {e}")
+        st.error(t("File model tidak bisa dibaca: {e}", e=e))
         return None
     return ModelHandle(up.name, bundle.get("meta"), bundle=bundle)
 
@@ -150,56 +152,56 @@ def model_picker(key, label="Model SVM terlatih"):
 def render_svm_explanation(meta=None):
     """Penjelasan konsep SVM + rumus yang dipakai (tanpa expander, supaya aman dipakai di dalam expander)."""
     meta = meta or {}
-    st.markdown("#### Tentang Metode: Support Vector Machine (SVM)")
-    st.markdown(
+    st.markdown(t("#### Tentang Metode: Support Vector Machine (SVM)"))
+    st.markdown(t(
         "**SVM** adalah metode *supervised learning* untuk klasifikasi. Ia mencari **hyperplane** (garis/bidang "
         "pemisah) yang memisahkan kelas-kelas data dengan **margin** selebar mungkin. Data yang tepat berada di "
         "tepi margin disebut **support vector** — hanya titik-titik inilah yang menentukan posisi hyperplane. "
         "Pada sistem ini, SVM mengklasifikasikan tiap piksel citra menjadi **Pervious**, **Half-Pervious**, atau "
         "**Impervious** berdasarkan empat fitur: NDVI, MNDWI, EVI, dan ENDISI."
-    )
+    ))
 
-    st.markdown("**1. Hyperplane dan margin**")
+    st.markdown(t("**1. Hyperplane dan margin**"))
     st.latex(r"f(\mathbf{x}) = \mathbf{w}\cdot\mathbf{x} + b, \qquad \hat{y} = \operatorname{sign}\big(f(\mathbf{x})\big)")
-    st.caption("w = vektor bobot, b = bias. Lebar margin = 2/‖w‖, sehingga memaksimalkan margin sama dengan meminimalkan ‖w‖.")
+    st.caption(t("w = vektor bobot, b = bias. Lebar margin = 2/‖w‖, sehingga memaksimalkan margin sama dengan meminimalkan ‖w‖."))
 
-    st.markdown("**2. Soft margin (parameter C)**")
-    st.latex(r"\min_{\mathbf{w},b,\xi}\ \tfrac{1}{2}\lVert\mathbf{w}\rVert^{2} + C\sum_{i=1}^{n}\xi_i \quad\text{dengan}\quad y_i(\mathbf{w}\cdot\mathbf{x}_i + b)\ge 1-\xi_i,\ \xi_i\ge 0")
-    st.caption(
+    st.markdown(t("**2. Soft margin (parameter C)**"))
+    st.latex(r"\min_{\mathbf{w},b,\xi}\ \tfrac{1}{2}\lVert\mathbf{w}\rVert^{2} + C\sum_{i=1}^{n}\xi_i \quad\text{" + t("dengan") + r"}\quad y_i(\mathbf{w}\cdot\mathbf{x}_i + b)\ge 1-\xi_i,\ \xi_i\ge 0")
+    st.caption(t(
         "ξ (slack) membolehkan sebagian data melanggar margin. **C** mengatur kompromi: C besar → hukuman "
         "kesalahan besar, margin sempit, risiko overfitting; C kecil → margin lebar, model lebih longgar."
-    )
+    ))
 
-    st.markdown("**3. Kernel RBF (parameter gamma)**")
+    st.markdown(t("**3. Kernel RBF (parameter gamma)**"))
     st.latex(r"K(\mathbf{x}_i,\mathbf{x}_j) = \exp\!\big(-\gamma\,\lVert\mathbf{x}_i-\mathbf{x}_j\rVert^{2}\big)")
     st.latex(r"f(\mathbf{x}) = \sum_{i\in SV}\alpha_i\,y_i\,K(\mathbf{x}_i,\mathbf{x}) + b")
-    st.caption(
+    st.caption(t(
         "Kernel memetakan data ke ruang berdimensi lebih tinggi sehingga kelas yang tidak bisa dipisah garis lurus "
         "menjadi terpisah. **gamma** mengatur jangkauan pengaruh tiap titik: gamma besar → batas keputusan "
         "sangat lekuk (rawan overfitting); gamma kecil → batas lebih halus. "
         "Pada pengaturan 'scale', gamma = 1 / (jumlah fitur × varians data)."
-    )
+    ))
 
-    st.markdown("**4. Klasifikasi lebih dari dua kelas**")
-    st.markdown(
+    st.markdown(t("**4. Klasifikasi lebih dari dua kelas**"))
+    st.markdown(t(
         "SVM pada dasarnya biner. Untuk 3 kelas dipakai strategi **one-vs-one**: dibuat K(K−1)/2 = 3 pengklasifikasi "
         "(Pervious–Half, Pervious–Impervious, Half–Impervious), lalu kelas akhir ditentukan lewat voting terbanyak."
-    )
+    ))
 
-    st.markdown("**5. Fitur masukan (dihitung dari band Sentinel-2)**")
+    st.markdown(t("**5. Fitur masukan (dihitung dari band Sentinel-2)**"))
     st.latex(r"NDVI = \frac{B08 - B04}{B08 + B04}\qquad MNDWI = \frac{B03 - B11}{B03 + B11}")
     st.latex(r"EVI = 2.5\,\frac{B08 - B04}{B08 + 6\,B04 - 7.5\,B02 + 1}")
     st.latex(r"ENDISI = \frac{B02 - \alpha\,\big(\tfrac{B11}{B12} + MNDWI^{2}\big)}{B02 + \alpha\,\big(\tfrac{B11}{B12} + MNDWI^{2}\big)},\quad \alpha = \frac{2\,\overline{B02}}{\overline{B11/B12} + \overline{MNDWI^{2}}}")
-    st.caption("Fitur distandarisasi (scaler) sebelum masuk ke SVM, karena SVM sensitif terhadap skala fitur.")
+    st.caption(t("Fitur distandarisasi (scaler) sebelum masuk ke SVM, karena SVM sensitif terhadap skala fitur."))
 
-    st.markdown("**6. Metrik evaluasi**")
+    st.markdown(t("**6. Metrik evaluasi**"))
     st.latex(r"Accuracy = \frac{TP+TN}{TP+TN+FP+FN}\qquad Precision = \frac{TP}{TP+FP}")
     st.latex(r"Recall = \frac{TP}{TP+FN}\qquad F1 = 2\cdot\frac{Precision\cdot Recall}{Precision+Recall}")
-    st.caption("Untuk 3 kelas, Precision/Recall/F1 dihitung per kelas lalu dirata-rata (macro). Confusion matrix menunjukkan jumlah prediksi benar dan salah tiap kelas.")
+    st.caption(t("Untuk 3 kelas, Precision/Recall/F1 dihitung per kelas lalu dirata-rata (macro). Confusion matrix menunjukkan jumlah prediksi benar dan salah tiap kelas."))
 
     c_val, g_val = meta.get("C"), meta.get("gamma_setting") or meta.get("gamma_nilai")
     if c_val is not None or g_val is not None:
-        st.info(f"Model ini memakai C = {c_val if c_val is not None else '-'} dan gamma = {g_val if g_val is not None else '-'}.")
+        st.info(t("Model ini memakai C = {c} dan gamma = {g}.", c=c_val if c_val is not None else '-', g=g_val if g_val is not None else '-'))
 
     st.divider()
 
@@ -210,16 +212,16 @@ def render_model_info(meta):
     render_svm_explanation(meta)
 
     if not meta:
-        st.info("Informasi pelatihan tidak tersedia untuk model ini.")
+        st.info(t("Informasi pelatihan tidak tersedia untuk model ini."))
         return
 
     # --- Metode & parameter ---
-    st.write("**Metode & Parameter**")
+    st.write(t("**Metode & Parameter**"))
     rows = []
 
     def add(item, value):
         if value not in (None, "", []):
-            rows.append({"Item": item, "Nilai": str(value)})
+            rows.append({"Item": t(item), t("Nilai"): str(value)})
 
     add("Metode", meta.get("metode"))
     add("C", meta.get("C"))
@@ -228,7 +230,7 @@ def render_model_info(meta):
     if gamma_set is not None:
         teks = str(gamma_set)
         if isinstance(gamma_val, (int, float)):
-            teks += f" (nilai efektif {gamma_val:.6g})"
+            teks += t(" (nilai efektif {v})", v=f"{gamma_val:.6g}")
         add("Gamma", teks)
     elif isinstance(gamma_val, (int, float)):
         add("Gamma", f"{gamma_val:.6g}")
@@ -236,12 +238,13 @@ def render_model_info(meta):
     add("Fitur", ", ".join(meta.get("fitur", [])))
     add("Dilatih pada", meta.get("waktu"))
     if meta.get("durasi_training_detik") is not None:
-        add("Durasi training", f"{meta['durasi_training_detik']:.1f} detik")
+        add("Durasi training", t("{v} detik", v=f"{meta['durasi_training_detik']:.1f}"))
     add("Sumber dataset", meta.get("sumber_dataset"))
     _kec = meta.get("kecamatan")
     if _kec is not None:
         add("Kecamatan", _kec if isinstance(_kec, str) else ", ".join(_kec))
     add("Maks. sampel per kelas", meta.get("sampel_per_kelas_maks"))
+    add("Metode sampling", meta.get("metode_sampling"))
     if meta.get("train_ratio") is not None:
         add("Rasio train : test", f"{meta['train_ratio']} : {100 - meta['train_ratio']}")
 
@@ -251,15 +254,15 @@ def render_model_info(meta):
     # --- Data per kelas & support vector ---
     n_train, n_test, n_sv = meta.get("n_train"), meta.get("n_test"), meta.get("n_support")
     if n_train or n_test or n_sv:
-        st.write("**Data Latih & Support Vector per Kelas**")
+        st.write(t("**Data Latih & Support Vector per Kelas**"))
         kelas = meta.get("kelas") or list((n_train or n_test or n_sv).keys())
         tabel = []
         for c in kelas:
-            baris = {"Kelas": c}
+            baris = {t("Kelas"): c}
             if n_train:
-                baris["Data Train"] = n_train.get(c)
+                baris[t("Data Train")] = n_train.get(c)
             if n_test:
-                baris["Data Test"] = n_test.get(c)
+                baris[t("Data Test")] = n_test.get(c)
             if n_sv:
                 baris["Support Vector"] = n_sv.get(c)
             tabel.append(baris)
@@ -268,18 +271,18 @@ def render_model_info(meta):
     # --- Benchmark performa ---
     m_train, m_test = meta.get("metrik_train"), meta.get("metrik_test")
     if m_train or m_test:
-        st.write("**Performa Saat Pelatihan (Benchmark)**")
+        st.write(t("**Performa Saat Pelatihan (Benchmark)**"))
         nama = {"accuracy": "Accuracy", "precision": "Precision (macro)", "recall": "Recall (macro)", "f1": "F1-score (macro)"}
         tabel = []
         for k, label in nama.items():
-            baris = {"Metrik": label}
+            baris = {t("Metrik"): label}
             if m_train:
                 baris["Train"] = round(m_train.get(k, float("nan")), 4)
             if m_test:
                 baris["Test"] = round(m_test.get(k, float("nan")), 4)
             tabel.append(baris)
         st.dataframe(pd.DataFrame(tabel), hide_index=True, width="stretch")
-        st.caption("Gunakan sebagai tolok ukur: hasil evaluasi pada data baru yang jauh lebih rendah dari nilai Test di atas menandakan model perlu dilatih ulang.")
+        st.caption(t("Gunakan sebagai tolok ukur: hasil evaluasi pada data baru yang jauh lebih rendah dari nilai Test di atas menandakan model perlu dilatih ulang."))
 
 
 # ============================================================

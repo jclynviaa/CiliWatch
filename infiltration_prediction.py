@@ -4,9 +4,10 @@ from style import page_header, placeholder_content
 import db
 import gru_common as gru
 from model_store import model_picker
+from i18n import t
 
 page_header(
-    "Infiltration Prediction",
+    t("Prediksi Infiltrasi"),
 )
 
 try:
@@ -14,48 +15,48 @@ try:
     daftar_model = db.list_models_db(jenis_model="GRU")
 except Exception as e:
     daftar_kec, daftar_model = [], []
-    st.error(f"Tidak dapat terhubung ke database: {e}")
+    st.error(t("Tidak dapat terhubung ke database: {e}", e=e))
 
 
 def penjelasan_output_infiltrasi():
     """Penjelasan output halaman Infiltration Prediction (ditampilkan di tab History)."""
-    st.markdown("#### 💡 Penjelasan Hasil (Output Explanation)")
-    st.markdown(
+    st.markdown(t("#### 💡 Penjelasan Hasil (Output Explanation)"))
+    st.markdown(t(
         "**1. Nilai S Prediksi**  \n"
         "S (Potential Maximum Retention, mm) adalah kemampuan lahan menahan air hujan, dihitung dari CN komposit: "
         "S = 25400/CN − 254. Semakin besar S, semakin besar potensi infiltrasi; semakin kecil S, semakin kedap lahannya."
-    )
-    st.markdown(
+    ))
+    st.markdown(t(
         "**2. Peta Infiltrasi Kondisi Saat Ini (per piksel)**  \n"
         "Dihitung langsung dari kelas tutupan lahan tiap piksel (klasifikasi SVM dari band yang diupload). "
         "CN tetap per kelas (Pervious 74, Half-Pervious 85, Impervious 98), lalu S dihitung dari CN tersebut. "
         "Peta ini menggambarkan kondisi saat ini, bukan prediksi."
-    )
-    st.markdown(
+    ))
+    st.markdown(t(
         "**3. Peta Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**  \n"
         "Seluruh area berwarna sama karena GRU memprediksi nilai S agregat per kecamatan, bukan per piksel. "
         "GRU tidak memprediksi sebaran spasial kelas lahan di masa depan."
-    )
-    st.markdown(
+    ))
+    st.markdown(t(
         "**4. Warna pada Peta**  \n"
         "Kedua peta memakai skala warna tetap S = 5–90 mm (rentang teoretis untuk CN 74–98) agar bisa dibandingkan:"
-    )
-    st.markdown(
+    ))
+    st.markdown(t(
         "- **Biru tua** (S mendekati 5 mm): lahan sangat kedap, infiltrasi kecil; dominan Impervious (aspal, beton, bangunan).\n"
         "- **Biru kehijauan / tosca** (S menengah): infiltrasi sedang; campuran Half-Pervious dan Pervious.\n"
         "- **Kuning pucat** (S mendekati 90 mm): lahan banyak meresapkan air, infiltrasi besar; dominan Pervious (vegetasi, tanah terbuka).\n"
         "- **Transparan**: piksel di luar batas kecamatan (NoData), tidak ikut dihitung."
-    )
-    st.markdown(
+    ))
+    st.markdown(t(
         "**5. Analisis Temporal dan Riwayat**  \n"
         "Garis/baris **Aktual** berasal dari hasil klasifikasi yang tersimpan di database, sedangkan **Prediksi** "
         "berasal dari model GRU. Prediksi dibatasi maksimal 1 tahun setelah data observasi terakhir."
-    )
+    ))
 
 
 _is_admin = (st.session_state.get("user") or {}).get("role") == "admin"
 if _is_admin:
-    tab_prediksi, tab_history, tab_update = st.tabs(["Prediksi", "History", "Perbarui Model (Semi-Otomatis)"])
+    tab_prediksi, tab_history, tab_update = st.tabs([t("Prediksi"), t("Riwayat"), t("Perbarui Model (Semi-Otomatis)")])
 else:  # user biasa: tidak ada tab History & pelatihan ulang model (khusus admin)
     tab_prediksi, tab_history, tab_update = st.container(), None, None
 
@@ -64,7 +65,7 @@ else:  # user biasa: tidak ada tab History & pelatihan ulang model (khusus admin
 # ============================================================
 with tab_prediksi:
     nama_kec = st.selectbox(
-        "Kecamatan / Segmen DAS",
+        t("Kecamatan / Segmen DAS"),
         options=[k["nama_kecamatan"] for k in daftar_kec] if daftar_kec else [],
         key="pred_kecamatan",
     ) if daftar_kec else None
@@ -78,26 +79,26 @@ with tab_prediksi:
             _last_pre = _hist_pre[-1]["tanggal_citra"]
             _tahun_maks = gru.next_year_capped(_last_pre)
             tahun_target_pilih = st.selectbox(
-                "Tahun target prediksi", options=[_tahun_maks], key="pred_tahun_target",
-                help="Dibatasi maksimal 1 tahun setelah data observasi terakhir, karena error akan menumpuk "
-                     "kalau hasil prediksi dipakai lagi sebagai input prediksi berikutnya.",
+                t("Tahun target prediksi"), options=[_tahun_maks], key="pred_tahun_target",
+                help=t("Dibatasi maksimal 1 tahun setelah data observasi terakhir, karena error akan menumpuk "
+                       "kalau hasil prediksi dipakai lagi sebagai input prediksi berikutnya."),
             )
-            st.caption(f"Data observasi terakhir: {_last_pre}. Prediksi maksimal sampai tahun {_tahun_maks}.")
+            st.caption(t("Data observasi terakhir: {last}. Prediksi maksimal sampai tahun {tahun}.", last=_last_pre, tahun=_tahun_maks))
 
-    pilihan_model = {f"{m['nama_model']} (ID {m['model_id']}, dilatih {m['tanggal_dilatih']})": m for m in daftar_model}
+    pilihan_model = {t("{nama} (ID {id}, dilatih {waktu})", nama=m['nama_model'], id=m['model_id'], waktu=m['tanggal_dilatih']): m for m in daftar_model}
     label_model = st.selectbox(
-        "Model GRU Terlatih", options=list(pilihan_model.keys()) if pilihan_model else [],
+        t("Model GRU Terlatih"), options=list(pilihan_model.keys()) if pilihan_model else [],
         key="pred_model",
     ) if pilihan_model else None
 
-    peta_svm_handle = model_picker("pred_peta_svm", label="Model SVM (untuk peta per-piksel)")
+    peta_svm_handle = model_picker("pred_peta_svm", label=t("Model SVM (untuk peta per-piksel)"))
 
-    st.write("**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Land Cover Classification)**")
-    st.caption(
+    st.write(t("**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**"))
+    st.caption(t(
         "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band "
         "ini) dan infiltrasi PREDIKSI periode berikutnya per kecamatan (dari GRU, 1 warna rata karena GRU "
         "memprediksi nilai agregat, bukan per piksel)."
-    )
+    ))
     PETA_BANDS = ["B02", "B03", "B04", "B08", "B11", "B12"]
     peta_band_files = {}
     pcols = st.columns(3)
@@ -105,23 +106,22 @@ with tab_prediksi:
         with pcols[i % 3]:
             peta_band_files[b] = st.file_uploader(b, type=["tif", "jp2"], key=f"pred_peta_{b}")
 
-    jalankan = st.button("Jalankan Prediksi Infiltrasi", type="primary")
+    jalankan = st.button(t("Jalankan Prediksi Infiltrasi"), type="primary")
 
     if not daftar_kec:
-        placeholder_content(
-            "Belum ada data klasifikasi tutupan lahan tersimpan di database. Jalankan Land Cover "
-            "Classification dan simpan hasilnya terlebih dahulu."
-        )
+        placeholder_content(t(
+            "Belum ada data klasifikasi tutupan lahan tersimpan di database. Jalankan Klasifikasi Tutupan Lahan dan simpan hasilnya terlebih dahulu."
+        ))
     elif not daftar_model:
-        placeholder_content("Belum ada model GRU tersimpan. Latih model di modul Train Infiltration Model terlebih dahulu.")
+        placeholder_content(t("Belum ada model GRU tersimpan. Latih model di modul Latih Model Infiltrasi terlebih dahulu."))
     elif jalankan:
         band_kosong = [b for b, f in peta_band_files.items() if f is None]
         if not nama_kec or not label_model:
-            st.error("Pilih kecamatan dan model GRU terlebih dahulu.")
+            st.error(t("Pilih kecamatan dan model GRU terlebih dahulu."))
         elif peta_svm_handle is None:
-            st.error("Pilih model SVM terlebih dahulu (dipakai untuk peta per-piksel).")
+            st.error(t("Pilih model SVM terlebih dahulu (dipakai untuk peta per-piksel)."))
         elif band_kosong:
-            st.error(f"Lengkapi band yang belum diupload: {', '.join(band_kosong)}.")
+            st.error(t("Lengkapi band yang belum diupload: {band}.", band=', '.join(band_kosong)))
         else:
             try:
                 kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
@@ -131,10 +131,10 @@ with tab_prediksi:
                 lookback = (model_row.get("hyperparameter") or {}).get("lookback", gru.LOOKBACK_DEFAULT)
 
                 if len(hist) < lookback:
-                    st.error(
-                        f"Kecamatan ini baru punya {len(hist)} periode klasifikasi tersimpan, "
-                        f"butuh minimal {lookback} (sesuai lookback model)."
-                    )
+                    st.error(t(
+                        "Kecamatan ini baru punya {n} periode klasifikasi tersimpan, butuh minimal {lookback} (sesuai lookback model).",
+                        n=len(hist), lookback=lookback,
+                    ))
                 else:
                     import numpy as np
 
@@ -155,14 +155,15 @@ with tab_prediksi:
                         lookback_digunakan=lookback, nilai_s_mm=nilai_s,
                     )
 
-                    st.success(f"Prediksi infiltrasi untuk {nama_kec} — periode setelah {last_date}")
+                    st.success(t("Prediksi infiltrasi untuk {kec} — periode setelah {tgl}", kec=nama_kec, tgl=last_date))
                     st.metric("S — Potential Maximum Retention (mm)", f"{nilai_s:.2f}")
-                    st.caption(
-                        f"Diprediksi dari {lookback} periode terakhir (hingga {last_date}). "
-                        f"Horizon prediksi dibatasi sampai tahun {tahun_target} dari data observasi terakhir — "
+                    st.caption(t(
+                        "Diprediksi dari {lookback} periode terakhir (hingga {tgl}). "
+                        "Horizon prediksi dibatasi sampai tahun {tahun} dari data observasi terakhir — "
                         "prediksi tidak diperpanjang lebih jauh karena kesalahan akan terakumulasi jika memakai "
-                        "hasil prediksi sebelumnya sebagai input berikutnya."
-                    )
+                        "hasil prediksi sebelumnya sebagai input berikutnya.",
+                        lookback=lookback, tgl=last_date, tahun=tahun_target,
+                    ))
 
                     try:
                         import rasterio
@@ -262,35 +263,36 @@ with tab_prediksi:
                         map_col1, map_col2 = st.columns(2)
 
                         with map_col1:
-                            st.write("**Infiltrasi Kondisi Saat Ini (per piksel)**")
+                            st.write(t("**Infiltrasi Kondisi Saat Ini (per piksel)**"))
                             png_a = _fig_to_png(
                                 _colorize(s_px, valid_mask_peta),
-                                f"Infiltrasi Saat Ini (per piksel) — {nama_kec}",
+                                t("Infiltrasi Saat Ini (per piksel) — {kec}", kec=nama_kec),
                             )
                             st.image(png_a, width='stretch')
 
                         # ---- Peta B: PREDIKSI periode berikutnya, per kecamatan (dari GRU) ----
                         with map_col2:
-                            st.write("**Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**")
+                            st.write(t("**Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**"))
                             png_b = _fig_to_png(
                                 _colorize(np.full((h, w), nilai_s, dtype="float32"), valid_mask_peta),
-                                f"Prediksi Infiltrasi Periode Berikutnya — {nama_kec}\n(GRU, setelah {last_date})",
+                                t("Prediksi Infiltrasi Periode Berikutnya — {kec}\n(GRU, setelah {tgl})", kec=nama_kec, tgl=last_date),
                             )
                             st.image(png_b, width='stretch')
                     except Exception as e:
-                        st.warning(f"Gagal menggambar peta spasial: {e}")
+                        st.warning(t("Gagal menggambar peta spasial: {e}", e=e))
             except Exception as e:
-                st.error(f"Terjadi kesalahan saat memprediksi: {e}")
+                st.error(t("Terjadi kesalahan saat memprediksi: {e}", e=e))
 
     riwayat_tabel, kec_viz = None, None
     st.write("")
-    st.write("**Analisis Temporal**")
+    st.write(t("**Analisis Temporal**"))
     if daftar_kec and nama_kec:
-        st.caption(
-            f"Menampilkan tren S untuk kecamatan yang sama dengan di atas: {nama_kec}. "
+        st.caption(t(
+            "Menampilkan tren S untuk kecamatan yang sama dengan di atas: {kec}. "
             "Garis 'Aktual' dari data klasifikasi tutupan lahan tersimpan (riwayat sebenarnya), "
-            "garis 'Prediksi' dari hasil GRU (periode_prediksi = tahun terakhir data aktual + 1)."
-        )
+            "garis 'Prediksi' dari hasil GRU (periode_prediksi = tahun terakhir data aktual + 1).",
+            kec=nama_kec,
+        ))
         kec_viz = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
 
         hist_aktual = db.get_klasifikasi_history(kec_viz["kecamatan_id"])
@@ -300,11 +302,11 @@ with tab_prediksi:
             import pandas as pd
 
             df_aktual = pd.DataFrame([
-                {"Periode": h["tanggal_citra"], "S (mm)": h["s_mm"], "Jenis": "Aktual"}
+                {"Periode": h["tanggal_citra"], "S (mm)": h["s_mm"], "Jenis": t("Aktual")}
                 for h in hist_aktual
             ])
             df_pred = pd.DataFrame([
-                {"Periode": r["periode_prediksi"], "S (mm)": r["nilai_s_mm"], "Jenis": "Prediksi"}
+                {"Periode": r["periode_prediksi"], "S (mm)": r["nilai_s_mm"], "Jenis": t("Prediksi")}
                 for r in riwayat_pred
             ])
             df_gabung = pd.concat([df_aktual, df_pred], ignore_index=True)
@@ -325,10 +327,10 @@ with tab_prediksi:
                 alt.Chart(df_gabung)
                 .mark_line(point=True)
                 .encode(
-                    x=alt.X("Periode:T", title="Periode"),
+                    x=alt.X("Periode:T", title=t("Periode")),
                     y=alt.Y("S (mm):Q", title="S (mm)"),
-                    color=alt.Color("Jenis:N", title="Sumber"),
-                    tooltip=["Periode:T", "S (mm):Q", "Jenis:N"],
+                    color=alt.Color("Jenis:N", title=t("Sumber")),
+                    tooltip=[alt.Tooltip("Periode:T", title=t("Periode")), "S (mm):Q", alt.Tooltip("Jenis:N", title=t("Sumber"))],
                 )
                 .interactive()
             )
@@ -336,9 +338,9 @@ with tab_prediksi:
 
             riwayat_tabel = df_gabung.rename(columns={"Jenis": "Sumber"})
         else:
-            placeholder_content("Belum ada data klasifikasi maupun prediksi untuk kecamatan ini.")
+            placeholder_content(t("Belum ada data klasifikasi maupun prediksi untuk kecamatan ini."))
     else:
-        placeholder_content("Pilih kecamatan di atas untuk melihat tren perubahan infiltrasi antar periode.")
+        placeholder_content(t("Pilih kecamatan di atas untuk melihat tren perubahan infiltrasi antar periode."))
 
 
 # ============================================================
@@ -349,13 +351,13 @@ if tab_history is not None:
         penjelasan_output_infiltrasi()
         st.divider()
         if riwayat_tabel is None or kec_viz is None:
-            placeholder_content("Pilih kecamatan di tab Prediksi untuk melihat riwayat S per periode.")
+            placeholder_content(t("Pilih kecamatan di tab Prediksi untuk melihat riwayat S per periode."))
         else:
-            st.write(f"**Riwayat S per Periode — {nama_kec}**")
+            st.write(t("**Riwayat S per Periode — {kec}**", kec=nama_kec))
             tabel = riwayat_tabel.copy()
             tabel["Periode"] = tabel["Periode"].dt.strftime("%Y-%m-%d")
             st.dataframe(
-                tabel.sort_values("Periode", ascending=False).reset_index(drop=True),
+                tabel.sort_values("Periode", ascending=False).reset_index(drop=True).rename(columns=t),
                 width="stretch",
             )
 
@@ -363,14 +365,14 @@ if tab_history is not None:
             if riwayat_pred_h:
                 dup_count = len(riwayat_pred_h) - len({(r["model_id"], r["periode_prediksi"]) for r in riwayat_pred_h})
                 if dup_count > 0:
-                    st.caption(f"Ditemukan {dup_count} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).")
-                    if st.button("Bersihkan Baris Prediksi Duplikat", key="btn_clean_dup_pred"):
+                    st.caption(t("Ditemukan {n} baris prediksi duplikat (sisa dari sebelum anti-duplikat diterapkan).", n=dup_count))
+                    if st.button(t("Bersihkan Baris Prediksi Duplikat"), key="btn_clean_dup_pred"):
                         try:
                             n = db.delete_prediksi_duplikat(kec_viz["kecamatan_id"])
-                            st.success(f"{n} baris duplikat dihapus.")
+                            st.success(t("{n} baris duplikat dihapus.", n=n))
                             st.rerun()
                         except Exception as e:
-                            st.error(f"Gagal membersihkan duplikat: {e}")
+                            st.error(t("Gagal membersihkan duplikat: {e}", e=e))
 
 
 # ============================================================
@@ -380,36 +382,36 @@ if tab_update is None:
     st.stop()
 
 with tab_update:
-    st.caption(
+    st.caption(t(
         "Pembaruan model GRU bersifat semi-otomatis: sistem menggabungkan seluruh data historis (termasuk "
         "klasifikasi tutupan lahan terbaru yang sudah disimpan ke database) lalu melatih ulang model dari awal "
         "(retraining penuh, bukan pembelajaran bertahap). Pembaruan dilakukan per tahun, setelah data satu "
         "tahun lengkap — bukan setiap kali ada citra baru. Model baru TIDAK langsung dipakai; metriknya "
         "ditampilkan dulu untuk dievaluasi, dan kamu yang memutuskan apakah model ini dipakai menggantikan "
         "model lama atau tidak."
-    )
+    ))
 
     if not daftar_kec:
-        placeholder_content("Belum ada data klasifikasi tutupan lahan di database.")
+        placeholder_content(t("Belum ada data klasifikasi tutupan lahan di database."))
     else:
         model_acuan_label = st.selectbox(
-            "Model GRU yang akan diperbarui (sebagai acuan hyperparameter)",
+            t("Model GRU yang akan diperbarui (sebagai acuan hyperparameter)"),
             options=list(pilihan_model.keys()) if daftar_model else [],
             key="update_model_acuan",
         ) if daftar_model else None
 
         nama_kec_update = st.multiselect(
-            "Kecamatan yang datanya diikutkan", options=[k["nama_kecamatan"] for k in daftar_kec],
+            t("Kecamatan yang datanya diikutkan"), options=[k["nama_kecamatan"] for k in daftar_kec],
             default=[k["nama_kecamatan"] for k in daftar_kec], key="update_kecamatan",
         )
 
         nama_model_baru = st.text_input(
-            "Nama model hasil pembaruan", value=f"GRU-update-{dt.date.today().isoformat()}", key="update_nama_model",
+            t("Nama model hasil pembaruan"), value=f"GRU-update-{dt.date.today().isoformat()}", key="update_nama_model",
         )
 
-        if st.button("Latih Ulang & Evaluasi (belum menggantikan model lama)", type="primary"):
+        if st.button(t("Latih Ulang & Evaluasi (belum menggantikan model lama)"), type="primary"):
             if not model_acuan_label or not nama_kec_update:
-                st.error("Pilih model acuan dan minimal satu kecamatan terlebih dahulu.")
+                st.error(t("Pilih model acuan dan minimal satu kecamatan terlebih dahulu."))
             else:
                 try:
                     import numpy as np
@@ -422,7 +424,7 @@ with tab_update:
                     learning_rate = hp.get("learning_rate", 0.001)
                     train_ratio = hp.get("train_ratio", 80)
 
-                    with st.spinner("Menggabungkan data historis terbaru dari database..."):
+                    with st.spinner(t("Menggabungkan data historis terbaru dari database...")):
                         X_all, m_all, y_all = [], [], []
                         for kec in daftar_kec:
                             if kec["nama_kecamatan"] not in nama_kec_update:
@@ -433,14 +435,14 @@ with tab_update:
                                 X_all.append(X); m_all.append(m); y_all.append(y)
 
                         if not X_all:
-                            st.error("Tidak cukup data untuk melatih ulang.")
+                            st.error(t("Tidak cukup data untuk melatih ulang."))
                             st.stop()
 
                         X = np.concatenate(X_all, axis=0)
                         m = np.concatenate(m_all, axis=0)
                         y = np.concatenate(y_all, axis=0)
 
-                    with st.spinner(f"Melatih ulang model ({epochs} epochs)..."):
+                    with st.spinner(t("Melatih ulang model ({epochs} epochs)...", epochs=epochs)):
                         model, x_scaler, y_scaler, metrik_train, metrik_test = gru.train_gru(
                             X, m, y, train_ratio=train_ratio / 100, lookback=lookback,
                             hidden_size=hidden_size, epochs=epochs, learning_rate=learning_rate,
@@ -457,11 +459,11 @@ with tab_update:
                         "model_lama_id": model_acuan["model_id"],
                     }
                 except Exception as e:
-                    st.error(f"Terjadi kesalahan saat melatih ulang: {e}")
+                    st.error(t("Terjadi kesalahan saat melatih ulang: {e}", e=e))
 
         if "update_gru_result" in st.session_state:
             r = st.session_state["update_gru_result"]
-            st.markdown("**Hasil evaluasi model baru vs. model lama**")
+            st.markdown(t("**Hasil evaluasi model baru vs. model lama**"))
 
             model_lama = next((m for m in daftar_model if m["model_id"] == r["model_lama_id"]), None)
             metrik_lama = (model_lama.get("metrik_training") or {}).get("test") if model_lama else None
@@ -471,24 +473,24 @@ with tab_update:
 
             colA, colB = st.columns(2)
             with colA:
-                st.markdown("*Model lama (test)*")
+                st.markdown(t("*Model lama (test)*"))
                 if metrik_lama:
                     st.metric("MAE", _fmt(metrik_lama.get("mae")))
                     st.metric("RMSE", _fmt(metrik_lama.get("rmse")))
                     st.metric("R²", _fmt(metrik_lama.get("r2")))
                 else:
-                    st.caption("Tidak ada metrik tersimpan untuk model lama.")
+                    st.caption(t("Tidak ada metrik tersimpan untuk model lama."))
             with colB:
-                st.markdown("*Model baru (test)*")
+                st.markdown(t("*Model baru (test)*"))
                 mt = r["metrik_test"]
                 if mt:
                     st.metric("MAE", _fmt(mt.get("mae")))
                     st.metric("RMSE", _fmt(mt.get("rmse")))
                     st.metric("R²", _fmt(mt.get("r2")))
 
-            st.caption("Bandingkan metrik di atas sebelum memutuskan. Menyimpan model baru TIDAK menghapus model lama — keduanya tetap tersimpan dan bisa dipilih manual di modul Prediksi maupun Train/Evaluate Infiltration Model.")
+            st.caption(t("Bandingkan metrik di atas sebelum memutuskan. Menyimpan model baru TIDAK menghapus model lama — keduanya tetap tersimpan dan bisa dipilih manual di modul Prediksi maupun Latih/Evaluasi Model Infiltrasi."))
 
-            if st.button("Simpan Model Baru ke Database", type="primary", key="confirm_save_update"):
+            if st.button(t("Simpan Model Baru ke Database"), type="primary", key="confirm_save_update"):
                 try:
                     new_id = db.save_model_to_db(
                         nama_model=r["nama_model"], jenis_model="GRU", file_bytes=r["bundle_bytes"],
@@ -496,7 +498,7 @@ with tab_update:
                         metrik_training=gru.sanitize_json({"train": r["metrik_train"], "test": r["metrik_test"]}),
                         sumber_dataset=", ".join(r["kecamatan"]),
                     )
-                    st.success(f"Model baru '{r['nama_model']}' tersimpan dengan model_id={new_id}. Pilih model ini di tab Prediksi untuk memakainya.")
+                    st.success(t("Model baru '{nama}' tersimpan dengan model_id={id}. Pilih model ini di tab Prediksi untuk memakainya.", nama=r['nama_model'], id=new_id))
                     del st.session_state["update_gru_result"]
                 except Exception as e:
-                    st.error(f"Gagal menyimpan model ke database: {e}")
+                    st.error(t("Gagal menyimpan model ke database: {e}", e=e))

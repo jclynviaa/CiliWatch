@@ -17,6 +17,7 @@ import streamlit.components.v1 as components
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, func
 
 import db
+from i18n import t
 
 ITERASI = 200_000
 COOKIE = "ciliwatch_session"
@@ -98,15 +99,15 @@ def _hash(password: str, salt: bytes) -> str:
 def register(username: str, email: str, password: str, konfirmasi: str) -> tuple[bool, str]:
     username, email = username.strip(), email.strip().lower()
     if len(username) < 3:
-        return False, "Username minimal 3 karakter."
+        return False, t("Username minimal 3 karakter.")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", username):
-        return False, "Username hanya boleh huruf, angka, titik, strip, dan underscore."
+        return False, t("Username hanya boleh huruf, angka, titik, strip, dan underscore.")
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return False, "Format email tidak valid."
+        return False, t("Format email tidak valid.")
     if len(password) < 8:
-        return False, "Password minimal 8 karakter."
+        return False, t("Password minimal 8 karakter.")
     if password != konfirmasi:
-        return False, "Konfirmasi password tidak sama."
+        return False, t("Konfirmasi password tidak sama.")
 
     try:
         _pastikan_tabel()
@@ -115,7 +116,7 @@ def register(username: str, email: str, password: str, konfirmasi: str) -> tuple
                 (func.lower(Pengguna.username) == username.lower()) | (Pengguna.email == email)
             ).first()
             if ada:
-                return False, "Username atau email sudah terdaftar."
+                return False, t("Username atau email sudah terdaftar.")
             salt = os.urandom(16)
             s.add(Pengguna(
                 username=username, email=email,
@@ -124,10 +125,10 @@ def register(username: str, email: str, password: str, konfirmasi: str) -> tuple
             ))
         terkirim, _ = kirim_email_selamat(username, email)
         if terkirim:
-            return True, "Akun berhasil dibuat. Email konfirmasi sudah dikirim, silakan login."
-        return True, "Akun berhasil dibuat. Silakan login."
+            return True, t("Akun berhasil dibuat. Email konfirmasi sudah dikirim, silakan login.")
+        return True, t("Akun berhasil dibuat. Silakan login.")
     except Exception as e:
-        return False, f"Gagal menyimpan akun ke database: {e}"
+        return False, t("Gagal menyimpan akun ke database: {e}", e=e)
 
 
 def kirim_email_selamat(username: str, email: str) -> tuple[bool, str]:
@@ -173,7 +174,7 @@ def login(identifier: str, password: str) -> tuple[dict | None, str]:
     """identifier = username atau email. Return (data_user, pesan)."""
     identifier = identifier.strip()
     if not identifier or not password:
-        return None, "Isi username/email dan password."
+        return None, t("Isi username/email dan password.")
     try:
         _pastikan_tabel()
         with db.get_session() as s:
@@ -181,13 +182,13 @@ def login(identifier: str, password: str) -> tuple[dict | None, str]:
                 (func.lower(Pengguna.username) == identifier.lower()) | (Pengguna.email == identifier.lower())
             ).first()
             if u is None:
-                return None, "Username/email atau password salah."
+                return None, t("Username/email atau password salah.")
             cek = _hash(password, base64.b64decode(u.salt))
             if not hmac.compare_digest(cek, u.password_hash):
-                return None, "Username/email atau password salah."
+                return None, t("Username/email atau password salah.")
             return {"user_id": u.user_id, "username": u.username, "email": u.email, "role": u.role or "user"}, "OK"
     except Exception as e:
-        return None, f"Tidak dapat terhubung ke database: {e}"
+        return None, t("Tidak dapat terhubung ke database: {e}", e=e)
 
 
 def logo_html(tinggi=64, ikon=False, crop=False, cls=""):
@@ -278,6 +279,9 @@ def inject_auth_css():
 
     .auth-switch { text-align:center; font-size:0.85rem; color:rgba(255,255,255,0.9); margin-top:16px; }
     .auth-switch a { color:#F2B134 !important; font-weight:700; }
+
+    /* tombol bahasa ID / EN di bawah kartu (gayanya dari style.py) */
+    .st-key-authlang { margin-top: 14px; }
     </style>
     """, unsafe_allow_html=True)
 
@@ -286,17 +290,16 @@ def sisi_kiri():
     """Blok teks sisi kiri (badge logo + Welcome to CiliWatch + deskripsi)."""
     st.markdown(
         f"""
-        <div class="auth-welcome">Welcome to</div>
+        <div class="auth-welcome">{t("Selamat datang di")}</div>
         <div class="auth-brand">
             <div class="auth-mark">{logo_html(92, ikon=True)}</div>
             <div class="auth-name"><span>Cili</span><span class="c2">Watch</span></div>
         </div>
         <div class="auth-bar"></div>
-        <p class="auth-desc">
-            Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung berdasarkan tutupan lahan,
-            menggunakan SVM untuk klasifikasi dan GRU untuk prediksi, dengan pre-processing
-            Minimum Covariance Determinant (MCD).
-        </p>
+        <p class="auth-desc">{t(
+            "Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung berdasarkan tutupan lahan, "
+            "menggunakan SVM untuk klasifikasi dan GRU untuk prediksi, dengan pre-processing "
+            "Minimum Covariance Determinant (MCD).")}</p>
         """,
         unsafe_allow_html=True,
     )
@@ -364,17 +367,17 @@ def list_pengguna() -> list[dict]:
 
 def reset_password(user_id: int, password_baru: str) -> tuple[bool, str]:
     if len(password_baru) < 8:
-        return False, "Password minimal 8 karakter."
+        return False, t("Password minimal 8 karakter.")
     _pastikan_tabel()
     with db.get_session() as s:
         u = s.query(Pengguna).filter_by(user_id=user_id).first()
         if u is None:
-            return False, "Pengguna tidak ditemukan."
+            return False, t("Pengguna tidak ditemukan.")
         salt = os.urandom(16)
         u.salt = base64.b64encode(salt).decode()
         u.password_hash = _hash(password_baru, salt)
         s.query(SesiLogin).filter_by(user_id=user_id).delete()  # paksa login ulang di semua perangkat
-    return True, f"Password {u.username} berhasil direset."
+    return True, t("Password {nama} berhasil direset.", nama=u.username)
 
 
 def hapus_pengguna(user_id: int) -> tuple[bool, str]:
@@ -382,13 +385,13 @@ def hapus_pengguna(user_id: int) -> tuple[bool, str]:
     with db.get_session() as s:
         u = s.query(Pengguna).filter_by(user_id=user_id).first()
         if u is None:
-            return False, "Pengguna tidak ditemukan."
+            return False, t("Pengguna tidak ditemukan.")
         if (u.role or "user") == "admin":
-            return False, "Akun admin tidak bisa dihapus."
+            return False, t("Akun admin tidak bisa dihapus.")
         nama = u.username
         s.query(SesiLogin).filter_by(user_id=user_id).delete()
         s.delete(u)
-    return True, f"Akun {nama} dihapus."
+    return True, t("Akun {nama} dihapus.", nama=nama)
 
 
 def logout():

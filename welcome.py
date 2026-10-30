@@ -1,5 +1,6 @@
 import streamlit as st
 import auth
+from i18n import t, pilih_bahasa
 
 auth.inject_auth_css()
 
@@ -10,17 +11,17 @@ with kiri:
 
 with kanan:
     with st.container(key="authcard"):
-        st.markdown('<h2 class="auth-card-title">Sign in</h2>', unsafe_allow_html=True)
+        st.markdown(f'<h2 class="auth-card-title">{t("Masuk")}</h2>', unsafe_allow_html=True)
 
         info = st.session_state.pop("_info_login", None)
         if info:
             st.success(info)
 
         with st.form("form_login", border=False):
-            ident = st.text_input("Email or Username", placeholder="you@example.com", key="login_ident")
-            pw = st.text_input("Password", type="password", placeholder="Your password", key="login_pw")
+            ident = st.text_input(t("Email atau Username"), placeholder="you@example.com", key="login_ident")
+            pw = st.text_input("Password", type="password", placeholder=t("Password kamu"), key="login_pw")
             st.write("")
-            kirim = st.form_submit_button("LOG IN", width="stretch")
+            kirim = st.form_submit_button(t("MASUK"), width="stretch")
 
         if kirim:
             user, pesan = auth.login(ident, pw)
@@ -31,7 +32,10 @@ with kanan:
                 st.error(pesan)
 
         st.markdown(
-            '<div class="auth-switch">Don\'t have an account yet? '
-            '<a href="/register" target="_self">Register here!</a></div>',
+            f'<div class="auth-switch">{t("Belum punya akun?")} '
+            f'<a href="/register" target="_self">{t("Daftar di sini!")}</a></div>',
             unsafe_allow_html=True,
         )
+
+    with st.container(key="authlang"):
+        pilih_bahasa("pilih_bahasa_welcome")
