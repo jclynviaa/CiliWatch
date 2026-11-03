@@ -10,9 +10,10 @@ page_header(
 )
 
 st.caption(t(
-    "Fitur per periode: persentase Pervious/Half-pervious/Impervious serta CN komposit hasil klasifikasi "
-    "tutupan lahan (bukan citra secara langsung). Target prediksi adalah S (Potential Maximum Retention, mm), "
-    "dihitung dari CN komposit periode berikutnya."
+    "Hasil klasifikasi tiap citra dirata-ratakan per kecamatan per tahun karena tanggal citra tidak teratur. "
+    "Fitur per tahun: persentase Impervious/Half-pervious/Pervious dan CN komposit. Dengan sliding window, "
+    "beberapa tahun berturut-turut dipakai untuk memprediksi S (Potential Maximum Retention, mm) tahun berikutnya. "
+    "Sekuens dibagi acak menjadi 20% uji (mengikuti Train Ratio), lalu sisanya 80% latih dan 20% validasi."
 ))
 
 tab_train, tab_history = st.tabs([t("Latih"), t("Riwayat")])
@@ -43,8 +44,8 @@ with tab_train:
         with c2:
             lookback = st.select_slider(
                 t("Panjang sekuens (lookback)"), options=[2, 3, 4, 5, 6], value=gru.LOOKBACK_DEFAULT, key="gru_lookback",
-                help=t("Berapa periode klasifikasi sebelumnya yang dipakai sebagai input untuk memprediksi 1 periode berikutnya. "
-                       "Nilai kecil (2–3) cocok kalau data per kecamatan masih sedikit; nilai besar butuh banyak periode tersimpan."),
+                help=t("Berapa tahun berturut-turut yang dipakai sebagai input untuk memprediksi S tahun berikutnya. "
+                       "Makin besar nilainya, makin sedikit sekuens yang bisa dibentuk dari data tahunan."),
             )
         with c3:
             hidden_size = st.select_slider(
@@ -85,34 +86,32 @@ with tab_train:
                     import numpy as np
 
                     with st.spinner(t("Mengambil riwayat klasifikasi dari database & menyusun sekuens...")):
-                        X_all, m_all, y_all = [], [], []
+                        X_all, y_all = [], []
                         n_periode_per_kec = {}
                         for kec in daftar_kec:
                             if kec["nama_kecamatan"] not in nama_kec_terpilih:
                                 continue
                             hist = db.get_klasifikasi_history(kec["kecamatan_id"])
-                            n_periode_per_kec[kec["nama_kecamatan"]] = len(hist)
-                            X, m, y, _ = gru.build_sequences(hist, lookback=lookback)
+                            n_periode_per_kec[kec["nama_kecamatan"]] = len(gru.rata_tahunan(hist))
+                            X, y, _ = gru.build_sequences(hist, lookback=lookback)
                             if len(X) > 0:
                                 X_all.append(X)
-                                m_all.append(m)
                                 y_all.append(y)
 
                         if not X_all:
                             st.error(t(
                                 "Tidak cukup data untuk membentuk sekuens. Setiap kecamatan butuh lebih dari "
-                                "{lookback} periode klasifikasi tersimpan. Jumlah periode saat ini: {n}",
+                                "{lookback} tahun berturut-turut. Jumlah tahun saat ini: {n}",
                                 lookback=lookback, n=n_periode_per_kec,
                             ))
                             st.stop()
 
                         X = np.concatenate(X_all, axis=0)
-                        m = np.concatenate(m_all, axis=0)
                         y = np.concatenate(y_all, axis=0)
 
                     with st.spinner(t("Melatih GRU ({epochs} epochs, hidden_size={hidden})...", epochs=epochs, hidden=hidden_size)):
-                        model, x_scaler, y_scaler, metrik_train, metrik_test = gru.train_gru(
-                            X, m, y, train_ratio=train_ratio / 100, lookback=lookback,
+                        model, x_scaler, y_scaler, metrik_train, metrik_val, metrik_test = gru.train_gru(
+                            X, y, train_ratio=train_ratio / 100, lookback=lookback,
                             hidden_size=hidden_size, epochs=epochs, learning_rate=learning_rate,
                         )
 
@@ -128,6 +127,7 @@ with tab_train:
                         "train_ratio": train_ratio,
                         "kecamatan": nama_kec_terpilih,
                         "metrik_train": metrik_train,
+                        "metrik_val": metrik_val,
                         "metrik_test": metrik_test,
                         "waktu": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     }
@@ -141,7 +141,7 @@ with tab_train:
                                 "lookback": lookback, "hidden_size": hidden_size,
                                 "epochs": epochs, "learning_rate": learning_rate, "train_ratio": train_ratio,
                             }),
-                            metrik_training=gru.sanitize_json({"train": metrik_train, "test": metrik_test}),
+                            metrik_training=gru.sanitize_json({"train": metrik_train, "val": metrik_val, "test": metrik_test}),
                             sumber_dataset=", ".join(nama_kec_terpilih),
                         )
                     except Exception as e:
@@ -194,6 +194,15 @@ with tab_train:
                     m4.metric("R²", f"{me['r2']:.3f}")
                 else:
                     st.caption(t("Tidak ada data uji (train ratio 100% atau data terlalu sedikit)."))
+
+            mv = r.get("metrik_val")
+            if mv:
+                st.caption(t(
+                    "Metrik data validasi: MAE {mae}, RMSE {rmse}, R² {r2}. "
+                    "Jumlah sekuens: latih {latih}, validasi {val}, uji {uji}.",
+                    mae=f"{mv['mae']:.3f}", rmse=f"{mv['rmse']:.3f}", r2=f"{mv['r2']:.3f}",
+                    latih=r["metrik_train"]["n"], val=mv["n"], uji=(r["metrik_test"] or {}).get("n", 0),
+                ))
 
             st.download_button(
                 t("Download Model (.joblib)"),

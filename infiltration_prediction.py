@@ -4,6 +4,7 @@ from style import page_header, placeholder_content
 import db
 import gru_common as gru
 from model_store import model_picker
+from auth import riwayat_saya, simpan_riwayat
 from i18n import t
 
 page_header(
@@ -33,9 +34,10 @@ def penjelasan_output_infiltrasi():
         "Peta ini menggambarkan kondisi saat ini, bukan prediksi."
     ))
     st.markdown(t(
-        "**3. Peta Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**  \n"
-        "Seluruh area berwarna sama karena GRU memprediksi nilai S agregat per kecamatan, bukan per piksel. "
-        "GRU tidak memprediksi sebaran spasial kelas lahan di masa depan."
+        "**3. Peta Prediksi Infiltrasi Tahun Berikutnya (per kecamatan)**  \n"
+        "Peta ini hanya visualisasi, bukan keluaran model. GRU memprediksi satu nilai S per kecamatan, jadi pola "
+        "citra acuan diskalakan agar rata-ratanya sama dengan S prediksi. GRU tidak memprediksi sebaran spasial "
+        "kelas lahan di masa depan."
     ))
     st.markdown(t(
         "**4. Warna pada Peta**  \n"
@@ -49,16 +51,18 @@ def penjelasan_output_infiltrasi():
     ))
     st.markdown(t(
         "**5. Analisis Temporal dan Riwayat**  \n"
-        "Garis/baris **Aktual** berasal dari hasil klasifikasi yang tersimpan di database, sedangkan **Prediksi** "
-        "berasal dari model GRU. Prediksi dibatasi maksimal 1 tahun setelah data observasi terakhir."
+        "Garis/baris **Aktual** adalah rata-rata tahunan hasil klasifikasi yang tersimpan di database, sedangkan "
+        "**Prediksi** berasal dari model GRU. Prediksi dibatasi 1 tahun setelah tahun data terakhir."
     ))
 
 
-_is_admin = (st.session_state.get("user") or {}).get("role") == "admin"
+_user = st.session_state.get("user") or {}
+_is_admin = _user.get("role") == "admin"
 if _is_admin:
     tab_prediksi, tab_history, tab_update = st.tabs([t("Prediksi"), t("Riwayat"), t("Perbarui Model (Semi-Otomatis)")])
-else:  # user biasa: tidak ada tab History & pelatihan ulang model (khusus admin)
-    tab_prediksi, tab_history, tab_update = st.container(), None, None
+else:  # user biasa: tab Riwayat hanya berisi hasilnya sendiri, pelatihan ulang model khusus admin
+    tab_prediksi, tab_history = st.tabs([t("Prediksi"), t("Riwayat")])
+    tab_update = None
 
 # ============================================================
 # TAB 1 — PREDIKSI
@@ -96,8 +100,8 @@ with tab_prediksi:
     st.write(t("**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**"))
     st.caption(t(
         "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band "
-        "ini) dan infiltrasi PREDIKSI periode berikutnya per kecamatan (dari GRU, 1 warna rata karena GRU "
-        "memprediksi nilai agregat, bukan per piksel)."
+        "ini) dan visualisasi PREDIKSI tahun berikutnya (pola citra ini diskalakan agar rata-ratanya sama "
+        "dengan S prediksi GRU, karena GRU hanya memprediksi satu nilai per kecamatan)."
     ))
     PETA_BANDS = ["B02", "B03", "B04", "B08", "B11", "B12"]
     peta_band_files = {}
@@ -130,78 +134,58 @@ with tab_prediksi:
                 hist = db.get_klasifikasi_history(kec["kecamatan_id"])
                 lookback = (model_row.get("hyperparameter") or {}).get("lookback", gru.LOOKBACK_DEFAULT)
 
-                if len(hist) < lookback:
+                X_last = gru.window_terakhir(hist, lookback)
+                loaded = gru.deserialize_bundle(db.load_model_from_db(model_row["model_id"]))
+
+                if not gru.model_tahunan(loaded):
+                    st.error(t("Model ini dilatih dengan format lama (per citra). Latih ulang model dengan data tahunan terlebih dahulu."))
+                elif X_last is None:
                     st.error(t(
-                        "Kecamatan ini baru punya {n} periode klasifikasi tersimpan, butuh minimal {lookback} (sesuai lookback model).",
-                        n=len(hist), lookback=lookback,
+                        "Kecamatan ini tidak punya data {lookback} tahun berturut-turut sampai {tahun} (sesuai lookback model).",
+                        lookback=lookback, tahun=gru.TAHUN_FORECAST - 1,
                     ))
                 else:
                     import numpy as np
 
-                    bundle_bytes = db.load_model_from_db(model_row["model_id"])
-                    loaded = gru.deserialize_bundle(bundle_bytes)
-
-                    window = hist[-lookback:]
-                    X_last = np.array([[[h[f] for f in gru.FEATURES] for h in window]])
                     last_date = hist[-1]["tanggal_citra"]
-                    m_next = gru.next_month_sincos(last_date)
 
-                    nilai_s = gru.predict_next(loaded["model"], loaded["x_scaler"], loaded["y_scaler"], X_last, m_next)
+                    nilai_s = gru.predict_next(loaded["model"], loaded["x_scaler"], loaded["y_scaler"], X_last)
                     tahun_target = tahun_target_pilih or gru.next_year_capped(last_date)
 
-                    # Menyimpan hasil prediksi ke database khusus admin; user biasa hanya melihat hasilnya
+                    # Menyimpan ke data bersama khusus admin; hasil user biasa masuk ke riwayat pribadinya
                     if _is_admin:
                         db.save_prediksi(
                             kecamatan_id=kec["kecamatan_id"], model_id=model_row["model_id"],
-                            periode_prediksi=dt.date(tahun_target, (last_date.month % 12) + 1, 1),
+                            periode_prediksi=dt.date(tahun_target, 1, 1),
                             lookback_digunakan=lookback, nilai_s_mm=nilai_s,
                         )
+                    else:
+                        try:
+                            simpan_riwayat(_user["user_id"], "prediksi", nama_kec, tahun_target,
+                                           model_row["nama_model"], {"s_mm": nilai_s, "lookback": lookback})
+                        except Exception as e:
+                            st.warning(t("Hasil tampil, tapi gagal disimpan ke riwayatmu: {e}", e=e))
 
-                    st.success(t("Prediksi infiltrasi untuk {kec} — periode setelah {tgl}", kec=nama_kec, tgl=last_date))
+                    st.success(t("Prediksi infiltrasi untuk {kec} — tahun {tahun}", kec=nama_kec, tahun=tahun_target))
                     st.metric("S — Potential Maximum Retention (mm)", f"{nilai_s:.2f}")
                     st.caption(t(
-                        "Diprediksi dari {lookback} periode terakhir (hingga {tgl}). "
-                        "Horizon prediksi dibatasi sampai tahun {tahun} dari data observasi terakhir — "
-                        "prediksi tidak diperpanjang lebih jauh karena kesalahan akan terakumulasi jika memakai "
-                        "hasil prediksi sebelumnya sebagai input berikutnya.",
+                        "Diprediksi dari rata-rata {lookback} tahun terakhir (data terakhir {tgl}). "
+                        "Horizon prediksi dibatasi sampai tahun {tahun} — prediksi tidak diperpanjang lebih jauh "
+                        "karena kesalahan akan terakumulasi jika memakai hasil prediksi sebelumnya sebagai input "
+                        "berikutnya.",
                         lookback=lookback, tgl=last_date, tahun=tahun_target,
                     ))
                     if not _is_admin:
-                        st.caption(t("Hasil prediksi ini tidak disimpan ke database. Penyimpanan data hanya bisa "
-                                     "dilakukan oleh admin."))
+                        st.caption(t("Hasil prediksi ini tersimpan di tab Riwayat milikmu dan tidak ikut masuk ke data bersama."))
 
                     try:
-                        import rasterio
                         import matplotlib.pyplot as plt
                         import matplotlib.colors as mcolors
                         import io as _io
+                        from prediksi_svm import prediksi_svm, siapkan_citra
 
-                        eps = 1e-10
-                        arrays = {}
-                        nodata_val = None
-                        for b, f in peta_band_files.items():
-                            with rasterio.open(f) as src:
-                                arrays[b] = src.read(1).astype("float32")
-                                if src.nodata is not None:
-                                    nodata_val = src.nodata
-
-                        B02_dn, B03_dn, B04_dn, B08_dn, B11_dn, B12_dn = (arrays[b] for b in PETA_BANDS)
-
-                        if nodata_val is not None:
-                            nodata_mask = (B02_dn == nodata_val)
-                            for arr in (B03_dn, B04_dn, B08_dn, B11_dn, B12_dn):
-                                nodata_mask |= (arr == nodata_val)
-                        else:
-                            nodata_mask = (
-                                (B02_dn == 0) & (B03_dn == 0) & (B04_dn == 0)
-                                & (B08_dn == 0) & (B11_dn == 0) & (B12_dn == 0)
-                            )
-                        dn_valid = (
-                            (B02_dn > 0) & (B02_dn <= 10000) & (B03_dn > 0) & (B03_dn <= 10000)
-                            & (B04_dn > 0) & (B04_dn <= 10000) & (B08_dn > 0) & (B08_dn <= 10000)
-                            & (B11_dn > 0) & (B11_dn <= 10000) & (B12_dn > 0) & (B12_dn <= 10000)
-                        )
-                        valid_mask_peta = dn_valid & ~nodata_mask
+                        citra = siapkan_citra(peta_band_files)
+                        valid_mask_peta = citra["valid"]
 
                         # Skala warna TETAP S = 5-90 mm, rentang teoretis untuk CN 74-98 (HSG kelas C,
                         # Subbab 2.3.14): S = 25400/CN - 254 — dipakai di kedua peta biar konsisten.
@@ -232,33 +216,13 @@ with tab_prediksi:
                             return buf.getvalue()
 
                         # ---- Peta A: infiltrasi KONDISI SAAT INI, per piksel (dari klasifikasi SVM) ----
-                        B02 = B02_dn / 10000.0
-                        B03 = B03_dn / 10000.0
-                        B04 = B04_dn / 10000.0
-                        B08 = B08_dn / 10000.0
-                        B11 = B11_dn / 10000.0
-                        B12 = B12_dn / 10000.0
-
-                        ndvi = (B08 - B04) / (B08 + B04 + eps)
-                        mndwi = (B03 - B11) / (B03 + B11 + eps)
-                        evi = np.clip(2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1 + 1e-3), -1, 2.5)
-                        swir_ratio = B11 / (B12 + eps)
-                        mndwi2 = mndwi ** 2
-                        mean_blue = float(B02[valid_mask_peta].mean())
-                        mean_swir_ratio = float(swir_ratio[valid_mask_peta].mean())
-                        mean_mndwi2 = float(mndwi2[valid_mask_peta].mean())
-                        alpha_px = (2 * mean_blue) / (mean_swir_ratio + mean_mndwi2 + eps)
-                        blue_swir = B02 - alpha_px * (swir_ratio + mndwi2)
-                        endisi = blue_swir / (B02 + alpha_px * (swir_ratio + mndwi2) + eps)
-
-                        feats_px = np.stack([ndvi, mndwi, evi, endisi], axis=-1).reshape(-1, 4)
+                        feats_px = citra["fitur"].reshape(-1, 4)
                         valid_flat = valid_mask_peta.reshape(-1)
 
                         bundle_svm = peta_svm_handle.load()
                         clf, scaler = bundle_svm["model"], bundle_svm["scaler"]
                         pred_flat = np.full(valid_flat.shape[0], "", dtype=object)
                         if valid_flat.any():
-                            from prediksi_svm import prediksi_svm
                             pred_flat[valid_flat] = prediksi_svm(clf, scaler.transform(feats_px[valid_flat]))
                         pred_px = pred_flat.reshape(h, w)
 
@@ -276,12 +240,12 @@ with tab_prediksi:
                             )
                             st.image(png_a, width='stretch')
 
-                        # ---- Peta B: PREDIKSI periode berikutnya, per kecamatan (dari GRU) ----
+                        # ---- Peta B: visualisasi saja, pola citra ini diskalakan agar rata-ratanya = S prediksi GRU ----
                         with map_col2:
-                            st.write(t("**Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**"))
+                            st.write(t("**Prediksi Infiltrasi Tahun Berikutnya (per kecamatan)**"))
                             png_b = _fig_to_png(
-                                _colorize(np.full((h, w), nilai_s, dtype="float32"), valid_mask_peta),
-                                t("Prediksi Infiltrasi Periode Berikutnya — {kec}\n(GRU, setelah {tgl})", kec=nama_kec, tgl=last_date),
+                                _colorize(s_px * nilai_s / float(s_px[valid_mask_peta].mean()), valid_mask_peta),
+                                t("Prediksi Infiltrasi Tahun {tahun} — {kec}\n(GRU)", kec=nama_kec, tahun=tahun_target),
                             )
                             st.image(png_b, width='stretch')
                     except Exception as e:
@@ -294,22 +258,24 @@ with tab_prediksi:
     st.write(t("**Analisis Temporal**"))
     if daftar_kec and nama_kec:
         st.caption(t(
-            "Menampilkan tren S untuk kecamatan yang sama dengan di atas: {kec}. "
-            "Garis 'Aktual' dari data klasifikasi tutupan lahan tersimpan (riwayat sebenarnya), "
-            "garis 'Prediksi' dari hasil GRU (periode_prediksi = tahun terakhir data aktual + 1).",
+            "Menampilkan tren S tahunan untuk kecamatan yang sama dengan di atas: {kec}. "
+            "Garis 'Aktual' adalah rata-rata tahunan data klasifikasi tutupan lahan tersimpan, "
+            "garis putus-putus 'Prediksi' dari hasil GRU untuk tahun setelah data aktual terakhir.",
             kec=nama_kec,
         ))
         kec_viz = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
 
         hist_aktual = db.get_klasifikasi_history(kec_viz["kecamatan_id"])
-        riwayat_pred = db.get_prediksi_history(kec_viz["kecamatan_id"])
+        # Prediksi format lama (per citra) tidak disimpan di tanggal 1 Januari, jadi tidak ikut ditampilkan
+        riwayat_pred = [r for r in db.get_prediksi_history(kec_viz["kecamatan_id"])
+                        if (r["periode_prediksi"].month, r["periode_prediksi"].day) == (1, 1)]
 
         if hist_aktual or riwayat_pred:
             import pandas as pd
 
             df_aktual = pd.DataFrame([
-                {"Periode": h["tanggal_citra"], "S (mm)": h["s_mm"], "Jenis": t("Aktual")}
-                for h in hist_aktual
+                {"Periode": dt.date(h["tahun"], 1, 1), "S (mm)": h["s_mm"], "Jenis": t("Aktual")}
+                for h in gru.rata_tahunan(hist_aktual)
             ])
             df_pred = pd.DataFrame([
                 {"Periode": r["periode_prediksi"], "S (mm)": r["nilai_s_mm"], "Jenis": t("Prediksi")}
@@ -325,18 +291,26 @@ with tab_prediksi:
             # Pakai Altair langsung (bukan st.line_chart/pivot) — data tiap seri ("Aktual"/
             # "Prediksi") jarang (sparse), dan st.line_chart lewat format pivot+NaN suka
             # salah gambar (garis putus/ga nyambung ke titik yang jauh seperti 2027).
-            # Format long + encoding warna per "Jenis" ini menyambungkan tiap seri dari
-            # titik-titik miliknya sendiri saja, berapa pun jauh jaraknya.
+            # Garis prediksi disambung dari titik aktual terakhir supaya tidak berdiri sendiri.
             import altair as alt
 
+            data_garis = df_gabung
+            if len(df_aktual) and len(df_pred):
+                sambungan = df_gabung[df_gabung["Jenis"] == t("Aktual")].tail(1).assign(Jenis=t("Prediksi"))
+                data_garis = pd.concat([df_gabung, sambungan], ignore_index=True).sort_values("Periode")
+
             chart = (
-                alt.Chart(df_gabung)
+                alt.Chart(data_garis)
                 .mark_line(point=True)
                 .encode(
-                    x=alt.X("Periode:T", title=t("Periode")),
-                    y=alt.Y("S (mm):Q", title="S (mm)"),
+                    x=alt.X("Periode:T", title=t("Tahun"), axis=alt.Axis(format="%Y", tickCount="year")),
+                    y=alt.Y("S (mm):Q", title="S (mm)", scale=alt.Scale(zero=False)),
                     color=alt.Color("Jenis:N", title=t("Sumber")),
-                    tooltip=[alt.Tooltip("Periode:T", title=t("Periode")), "S (mm):Q", alt.Tooltip("Jenis:N", title=t("Sumber"))],
+                    strokeDash=alt.StrokeDash(
+                        "Jenis:N", legend=None,
+                        scale=alt.Scale(domain=[t("Aktual"), t("Prediksi")], range=[[1, 0], [6, 4]]),
+                    ),
+                    tooltip=[alt.Tooltip("year(Periode):T", title=t("Tahun")), "S (mm):Q", alt.Tooltip("Jenis:N", title=t("Sumber"))],
                 )
                 .interactive()
             )
@@ -350,9 +324,35 @@ with tab_prediksi:
 
 
 # ============================================================
-# TAB HISTORY — riwayat S per periode (aktual + prediksi), admin saja
+# TAB RIWAYAT — admin: S per periode (aktual + prediksi); user biasa: riwayat miliknya sendiri
 # ============================================================
-if tab_history is not None:
+if not _is_admin:
+    with tab_history:
+        import pandas as pd
+
+        penjelasan_output_infiltrasi()
+        st.divider()
+        try:
+            _punya_saya = riwayat_saya(_user["user_id"], "prediksi")
+        except Exception as e:
+            _punya_saya = []
+            st.error(t("Tidak dapat terhubung ke database: {e}", e=e))
+
+        if not _punya_saya:
+            st.info(t("Belum ada riwayat prediksi milikmu."))
+        else:
+            st.dataframe(
+                pd.DataFrame([{
+                    "Waktu": x["waktu"].strftime("%Y-%m-%d %H:%M"),
+                    "Kecamatan": x["kecamatan"],
+                    "Tahun": x["periode"],
+                    "Model": x["model"],
+                    "S (mm)": round(x["hasil"]["s_mm"], 2),
+                } for x in _punya_saya]).rename(columns=t),
+                hide_index=True, width="stretch",
+            )
+
+if _is_admin:
     with tab_history:
         penjelasan_output_infiltrasi()
         st.divider()
@@ -361,7 +361,7 @@ if tab_history is not None:
         else:
             st.write(t("**Riwayat S per Periode — {kec}**", kec=nama_kec))
             tabel = riwayat_tabel.copy()
-            tabel["Periode"] = tabel["Periode"].dt.strftime("%Y-%m-%d")
+            tabel["Periode"] = tabel["Periode"].dt.strftime("%Y")
             st.dataframe(
                 tabel.sort_values("Periode", ascending=False).reset_index(drop=True).rename(columns=t),
                 width="stretch",
@@ -431,26 +431,25 @@ with tab_update:
                     train_ratio = hp.get("train_ratio", 80)
 
                     with st.spinner(t("Menggabungkan data historis terbaru dari database...")):
-                        X_all, m_all, y_all = [], [], []
+                        X_all, y_all = [], []
                         for kec in daftar_kec:
                             if kec["nama_kecamatan"] not in nama_kec_update:
                                 continue
                             hist = db.get_klasifikasi_history(kec["kecamatan_id"])
-                            X, m, y, _ = gru.build_sequences(hist, lookback=lookback)
+                            X, y, _ = gru.build_sequences(hist, lookback=lookback)
                             if len(X) > 0:
-                                X_all.append(X); m_all.append(m); y_all.append(y)
+                                X_all.append(X); y_all.append(y)
 
                         if not X_all:
                             st.error(t("Tidak cukup data untuk melatih ulang."))
                             st.stop()
 
                         X = np.concatenate(X_all, axis=0)
-                        m = np.concatenate(m_all, axis=0)
                         y = np.concatenate(y_all, axis=0)
 
                     with st.spinner(t("Melatih ulang model ({epochs} epochs)...", epochs=epochs)):
-                        model, x_scaler, y_scaler, metrik_train, metrik_test = gru.train_gru(
-                            X, m, y, train_ratio=train_ratio / 100, lookback=lookback,
+                        model, x_scaler, y_scaler, metrik_train, _, metrik_test = gru.train_gru(
+                            X, y, train_ratio=train_ratio / 100, lookback=lookback,
                             hidden_size=hidden_size, epochs=epochs, learning_rate=learning_rate,
                         )
 

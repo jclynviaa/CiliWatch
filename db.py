@@ -230,7 +230,7 @@ class PrediksiInfiltrasi(Base):
     kecamatan_id = Column(Integer, ForeignKey("wilayah_administrasi.kecamatan_id"), nullable=False)
     model_id = Column(Integer, ForeignKey("model.model_id"), nullable=False)
 
-    periode_prediksi = Column(Date, nullable=False)  # observasi ke-(n+1) yang diprediksi
+    periode_prediksi = Column(Date, nullable=False)  # tahun yang diprediksi, disimpan sebagai 1 Januari
     lookback_digunakan = Column(Integer, nullable=False)
     nilai_s_mm = Column(Float, nullable=False)  # hasil prediksi GRU (infiltrasi, mm)
 

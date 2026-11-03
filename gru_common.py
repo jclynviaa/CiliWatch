@@ -9,11 +9,13 @@ Desain mengikuti:
 - Subbab 2.3.14 (SCS-CN): CN_komposit = sum(%luas_i * CN_i) / 100,
   S = 25400 / CN - 254 (Potential Maximum Retention, mm) — S inilah
   nilai "infiltrasi" yang diprediksi GRU.
-- Lampiran 12 (arsitektur GRU): fitur input per timestep = (%Pervious,
-  %Half-pervious, %Impervious, CN_komposit), lookback default 3,
-  sin(bulan) & cos(bulan) dari periode target digabung (concat) dengan
-  hidden state akhir GRU sebelum Dense output, standardisasi Z-score
-  memakai mean/std data training.
+- Data deret waktu tahunan: observasi dengan jumlah persentase ketiga
+  kelas < 95% dibuang, lalu nilainya dirata-ratakan per kecamatan per
+  tahun karena tanggal citra tidak teratur. Sekuens dibentuk dengan
+  sliding window 3 tahun: 4 fitur (%Impervious, %Half-pervious,
+  %Pervious, CN_komposit) -> S tahun berikutnya. Sekuens dibagi acak
+  (random_state=42) 20% uji, sisanya 80% latih dan 20% validasi.
+  Standardisasi Z-score memakai mean/std data latih saja.
 - Subbab 3.1 (update semi-otomatis): retraining penuh (bukan incremental
   learning) memakai seluruh data historis + data tahun berjalan, satuan
   waktu = tahun, horizon prediksi dibatasi 1 tahun ke depan dari data
@@ -29,8 +31,12 @@ import numpy as np
 # CN per kelas, HSG kelas C (Subbab 2.3.14)
 CN_PER_KELAS = {"Pervious": 74, "Half-Pervious": 85, "Impervious": 98}
 
-FEATURES = ["persen_pervious", "persen_half_pervious", "persen_impervious", "cn_komposit"]
+FEATURES = ["persen_impervious", "persen_half_pervious", "persen_pervious", "cn_komposit"]
+PERSEN_MINIMUM = 95.0  # observasi dengan jumlah persentase kelas di bawah ini dianggap tidak lengkap
+VAL_RATIO = 0.2  # porsi validasi dari data non-uji
+RANDOM_STATE = 42  # sama dengan pembagian data di Colab
 LOOKBACK_DEFAULT = 3
+TAHUN_FORECAST = 2027  # batas prediksi satu langkah; data historis sampai 2026
 
 
 def compute_cn_s(persen_pervious: float, persen_half_pervious: float, persen_impervious: float) -> tuple[float, float]:
@@ -52,43 +58,54 @@ def compute_cn_s(persen_pervious: float, persen_half_pervious: float, persen_imp
 # PEMBENTUKAN SEKUENS
 # ============================================================
 
+def rata_tahunan(history: list[dict]) -> list[dict]:
+    """
+    history: list dict dari db.get_klasifikasi_history() satu kecamatan.
+    Return list dict {tahun, <FEATURES>, s_mm} terurut tahun ASC, tiap nilai = rata-rata citra tahun itu.
+    """
+    per_tahun = {}
+    for h in history:
+        if h["persen_pervious"] + h["persen_half_pervious"] + h["persen_impervious"] >= PERSEN_MINIMUM:
+            per_tahun.setdefault(h["tanggal_citra"].year, []).append(h)
+    return [
+        {"tahun": tahun, **{f: float(np.mean([h[f] for h in baris])) for f in FEATURES + ["s_mm"]}}
+        for tahun, baris in sorted(per_tahun.items())
+    ]
+
+
 def build_sequences(history: list[dict], lookback: int = LOOKBACK_DEFAULT):
     """
-    history: list dict terurut tanggal_citra ASC, tiap dict berisi
-    tanggal_citra, persen_pervious, persen_half_pervious, persen_impervious,
-    cn_komposit, s_mm (format sama seperti db.get_klasifikasi_history()).
+    Sliding window pada deret tahunan: fitur `lookback` baris tahunan -> S baris berikutnya.
+    Seperti di Colab, tahun tanpa data tidak memutus jendela (418 baris tahunan -> 292 sekuens).
 
-    Return X (N, lookback, 4), month_sincos (N, 2) dari bulan periode target,
-    y (N,) berupa s_mm periode target, dan tanggal_target (N,) untuk pelaporan.
+    Return X (N, lookback, n_fitur), y (N,) berupa s_mm tahun target, dan tahun_target (N,).
     """
-    if len(history) <= lookback:
-        return np.empty((0, lookback, 4)), np.empty((0, 2)), np.empty((0,)), []
-
-    X, month_sincos, y, tanggal_target = [], [], [], []
-    for i in range(len(history) - lookback):
-        window = history[i:i + lookback]
-        target = history[i + lookback]
-
-        feats = np.array([[h[f] for f in FEATURES] for h in window])
-        X.append(feats)
-
-        bulan = target["tanggal_citra"].month if hasattr(target["tanggal_citra"], "month") else 1
-        month_sincos.append([np.sin(2 * np.pi * bulan / 12), np.cos(2 * np.pi * bulan / 12)])
-
+    tahunan = rata_tahunan(history)
+    X, y, tahun_target = [], [], []
+    for i in range(len(tahunan) - lookback):
+        window, target = tahunan[i:i + lookback], tahunan[i + lookback]
+        X.append([[h[f] for f in FEATURES] for h in window])
         y.append(target["s_mm"])
-        tanggal_target.append(target["tanggal_citra"])
+        tahun_target.append(target["tahun"])
 
-    return np.array(X), np.array(month_sincos), np.array(y), tanggal_target
+    if not X:
+        return np.empty((0, lookback, len(FEATURES))), np.empty((0,)), []
+    return np.array(X), np.array(y), tahun_target
 
 
-def next_month_sincos(last_date) -> np.ndarray:
-    """sin/cos bulan untuk 1 periode setelah last_date (dipakai saat prediksi ke depan)."""
-    bulan_next = (last_date.month % 12) + 1
-    return np.array([[np.sin(2 * np.pi * bulan_next / 12), np.cos(2 * np.pi * bulan_next / 12)]])
+def window_terakhir(history: list[dict], lookback: int):
+    """X (1, lookback, n_fitur) dari `lookback` tahun terakhir, atau None kalau tidak berturut-turut,
+    kurang, atau tidak berakhir tepat setahun sebelum TAHUN_FORECAST."""
+    window = rata_tahunan(history)[-lookback:]
+    if len(window) < lookback or window[-1]["tahun"] - window[0]["tahun"] != lookback - 1:
+        return None
+    if window[-1]["tahun"] != TAHUN_FORECAST - 1:
+        return None
+    return np.array([[[h[f] for f in FEATURES] for h in window]])
 
 
 # ============================================================
-# MODEL (Keras Functional API — 2 input: sekuens + sin/cos bulan)
+# MODEL (Keras Functional API)
 # ============================================================
 
 def build_gru_model(lookback: int, n_features: int, hidden_size: int, learning_rate: float = 0.001):
@@ -96,13 +113,10 @@ def build_gru_model(lookback: int, n_features: int, hidden_size: int, learning_r
     from tensorflow.keras import layers, Model as KerasModel
 
     seq_input = layers.Input(shape=(lookback, n_features), name="sekuens")
-    month_input = layers.Input(shape=(2,), name="sin_cos_bulan")
-
     gru_out = layers.GRU(hidden_size, name="gru")(seq_input)
-    merged = layers.Concatenate(name="gabung_hidden_bulan")([gru_out, month_input])
-    output = layers.Dense(1, name="prediksi_S")(merged)
+    output = layers.Dense(1, name="prediksi_S")(gru_out)
 
-    model = KerasModel(inputs=[seq_input, month_input], outputs=output)
+    model = KerasModel(inputs=seq_input, outputs=output)
     model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate), loss="mse")
     return model
 
@@ -130,21 +144,27 @@ class ZScoreScaler:
         return X * self.std_ + self.mean_
 
 
-def train_gru(X: np.ndarray, month_sincos: np.ndarray, y: np.ndarray, train_ratio: float,
+def train_gru(X: np.ndarray, y: np.ndarray, train_ratio: float,
               lookback: int, hidden_size: int, epochs: int, learning_rate: float):
     """
-    Split berdasarkan urutan waktu (bukan acak — wajar untuk time-series),
-    standardisasi Z-score fit pada train saja, latih model, kembalikan
-    model + scaler + metrik train/test.
+    Split acak per sekuens seperti di Colab (random_state=42): data uji dulu,
+    sisanya dibagi lagi menjadi latih dan validasi. Standardisasi Z-score fit
+    pada data latih saja, latih model, kembalikan model + scaler + metrik
+    latih/validasi/uji.
     """
     from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+    from sklearn.model_selection import train_test_split
+    from i18n import t
 
-    n = len(X)
-    split_idx = max(int(n * train_ratio), 1)
+    if len(X) < 3:
+        raise ValueError(t("Butuh minimal 3 sekuens untuk membagi data latih, validasi, dan uji (tersedia {n}).", n=len(X)))
 
-    X_train, X_test = X[:split_idx], X[split_idx:]
-    m_train, m_test = month_sincos[:split_idx], month_sincos[split_idx:]
-    y_train, y_test = y[:split_idx], y[split_idx:]
+    X_sisa, X_test, y_sisa, y_test = train_test_split(
+        X, y, test_size=round(1 - train_ratio, 10), random_state=RANDOM_STATE,
+    )
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_sisa, y_sisa, test_size=VAL_RATIO, random_state=RANDOM_STATE,
+    )
 
     n_features = X.shape[-1]
     x_scaler = ZScoreScaler().fit(X_train.reshape(-1, n_features))
@@ -154,13 +174,17 @@ def train_gru(X: np.ndarray, month_sincos: np.ndarray, y: np.ndarray, train_rati
     y_train_s = y_scaler.transform(y_train.reshape(-1, 1)).ravel()
 
     model = build_gru_model(lookback, n_features, hidden_size, learning_rate)
-    model.fit([X_train_s, m_train], y_train_s, epochs=epochs, verbose=0)
+    data_val = None
+    if len(X_val) > 0:
+        X_val_s = x_scaler.transform(X_val.reshape(-1, n_features)).reshape(X_val.shape)
+        data_val = (X_val_s, y_scaler.transform(y_val.reshape(-1, 1)).ravel())
+    model.fit(X_train_s, y_train_s, validation_data=data_val, epochs=epochs, verbose=0)
 
-    def _metrik(X_part, m_part, y_part):
+    def _metrik(X_part, y_part):
         if len(X_part) == 0:
             return None
         X_part_s = x_scaler.transform(X_part.reshape(-1, n_features)).reshape(X_part.shape)
-        pred_s = model.predict([X_part_s, m_part], verbose=0).ravel()
+        pred_s = model.predict(X_part_s, verbose=0).ravel()
         pred = y_scaler.inverse_transform(pred_s.reshape(-1, 1)).ravel()
         mae = mean_absolute_error(y_part, pred)
         rmse = mean_squared_error(y_part, pred) ** 0.5
@@ -168,17 +192,18 @@ def train_gru(X: np.ndarray, month_sincos: np.ndarray, y: np.ndarray, train_rati
         mape = float(np.mean(np.abs((y_part - pred) / np.where(y_part == 0, 1e-6, y_part))) * 100)
         return {"mae": mae, "rmse": rmse, "r2": r2, "mape": mape, "n": len(X_part)}
 
-    metrik_train = _metrik(X_train, m_train, y_train)
-    metrik_test = _metrik(X_test, m_test, y_test)
+    metrik_train = _metrik(X_train, y_train)
+    metrik_val = _metrik(X_val, y_val)
+    metrik_test = _metrik(X_test, y_test)
 
-    return model, x_scaler, y_scaler, metrik_train, metrik_test
+    return model, x_scaler, y_scaler, metrik_train, metrik_val, metrik_test
 
 
-def predict_next(model, x_scaler, y_scaler, X_last: np.ndarray, month_sincos_next: np.ndarray) -> float:
+def predict_next(model, x_scaler, y_scaler, X_last: np.ndarray) -> float:
     """X_last shape (1, lookback, n_features) — window lookback-terakhir yang tersedia."""
     n_features = X_last.shape[-1]
     X_last_s = x_scaler.transform(X_last.reshape(-1, n_features)).reshape(X_last.shape)
-    pred_s = model.predict([X_last_s, month_sincos_next], verbose=0).ravel()
+    pred_s = model.predict(X_last_s, verbose=0).ravel()
     pred = y_scaler.inverse_transform(pred_s.reshape(-1, 1)).ravel()
     return float(pred[0])
 
@@ -243,6 +268,11 @@ def deserialize_bundle(data: bytes):
     }
 
 
+def model_tahunan(loaded: dict) -> bool:
+    """False untuk model lama (per citra, dengan input bulan) yang harus dilatih ulang."""
+    return loaded["features"] == FEATURES
+
+
 def next_year_capped(last_date: dt.date) -> int:
     """Horizon prediksi dibatasi 1 tahun setelah observasi terakhir (Subbab 3.1)."""
     return last_date.year + 1
@@ -284,11 +314,11 @@ def render_gru_info(info: dict | None = None):
     st.markdown(t("#### Tentang Metode: Gated Recurrent Unit (GRU)"))
     st.markdown(t(
         "**GRU** adalah jenis *recurrent neural network* untuk data berurutan (deret waktu). Ia membaca "
-        "beberapa periode sebelumnya secara berurutan sambil membawa *hidden state* sebagai 'ingatan', lalu "
-        "dipakai untuk memprediksi periode berikutnya. GRU memakai dua gerbang — **update gate** dan "
+        "beberapa tahun sebelumnya secara berurutan sambil membawa *hidden state* sebagai 'ingatan', lalu "
+        "dipakai untuk memprediksi tahun berikutnya. GRU memakai dua gerbang — **update gate** dan "
         "**reset gate** — untuk memutuskan informasi lama mana yang dipertahankan atau dilupakan. Pada sistem "
-        "ini, GRU memprediksi nilai **S (infiltrasi, mm)** satu periode ke depan dari riwayat hasil "
-        "klasifikasi tutupan lahan."
+        "ini, GRU memprediksi nilai **S (infiltrasi, mm)** satu tahun ke depan dari rata-rata tahunan hasil "
+        "klasifikasi tutupan lahan tiap kecamatan."
     ))
 
     st.markdown(t("**1. Persamaan GRU pada tiap langkah waktu t**"))
@@ -297,20 +327,19 @@ def render_gru_info(info: dict | None = None):
     st.latex(r"\tilde{h}_t = \tanh\big(W_h x_t + U_h (r_t \odot h_{t-1}) + b_h\big)\quad\text{(" + t("kandidat state") + ")}")
     st.latex(r"h_t = (1 - z_t)\odot h_{t-1} + z_t \odot \tilde{h}_t")
     st.caption(t(
-        "x_t = fitur periode ke-t, h_t = hidden state, σ = sigmoid, ⊙ = perkalian elemen. "
+        "x_t = fitur tahun ke-t, h_t = hidden state, σ = sigmoid, ⊙ = perkalian elemen. "
         "Jumlah elemen h_t adalah **hidden size**."
     ))
 
     st.markdown(t("**2. Arsitektur model di sistem ini**"))
     st.markdown(t(
-        "- **Input sekuens**: `lookback` periode terakhir × 4 fitur (%Pervious, %Half-Pervious, %Impervious, CN komposit).\n"
+        "- **Input sekuens**: `lookback` tahun berturut-turut × 4 fitur rata-rata tahunan (%Impervious, "
+        "%Half-Pervious, %Pervious, CN komposit).\n"
         "- **Lapisan GRU** (`hidden size` unit) → menghasilkan hidden state terakhir.\n"
-        "- **Digabung** dengan penanda bulan periode target: sin dan cos bulan.\n"
-        "- **Dense (1 unit)** → nilai S yang diprediksi.\n"
+        "- **Dense (1 unit)** → nilai S tahun berikutnya.\n"
         "- Dilatih dengan loss **MSE** dan optimizer **Adam**."
     ))
-    st.latex(r"\sin\!\Big(\frac{2\pi\,m}{12}\Big),\ \cos\!\Big(\frac{2\pi\,m}{12}\Big)\qquad m=\text{" + t("bulan periode target") + "}")
-    st.latex(r"\hat{S}_{t+1} = W_o\,[\,h_t\ ;\ \sin,\cos\,] + b_o")
+    st.latex(r"\hat{S}_{t+1} = W_o\,h_t + b_o")
 
     st.markdown(t("**3. Standardisasi data (Z-score)**"))
     st.latex(r"z = \frac{x-\mu}{\sigma}")

@@ -100,6 +100,7 @@ EN = {
     "Metrik": "Metric",
     "Periode": "Period",
     "Tanggal": "Date",
+    "Tahun": "Year",
     "Sumber": "Source",
     "Jenis": "Type",
     "Waktu": "Time",
@@ -111,6 +112,10 @@ EN = {
     "Tanggal Dilatih": "Trained On",
     "Tidak dapat terhubung ke database: {e}": "Could not connect to the database: {e}",
     "Terjadi kesalahan: {e}": "An error occurred: {e}",
+    "Citra ini tidak punya piksel valid, jadi tidak bisa diklasifikasi. "
+    "Band yang kosong: {band}. Periksa atau unduh ulang file tersebut.":
+        "This image has no valid pixels, so it cannot be classified. "
+        "Empty bands: {band}. Check or re-download those files.",
     "Library belum lengkap ({e}). Jalankan: `{cmd}`.": "Missing libraries ({e}). Run: `{cmd}`.",
     "Lihat dalam bentuk tabel": "View as table",
     "Aktual: {c}": "Actual: {c}",
@@ -214,9 +219,9 @@ EN = {
         "Train and evaluate SVM models, then classify land cover (pervious, half-pervious, impervious) from "
         "Sentinel-2 imagery.",
     "Melatih dan mengevaluasi model GRU, lalu memprediksi nilai infiltrasi (S) DAS Ciliwung per kecamatan untuk "
-    "periode berikutnya.":
+    "tahun berikutnya.":
         "Train and evaluate GRU models, then predict the infiltration value (S) of the Ciliwung watershed per "
-        "district for the next period.",
+        "district for the next year.",
     "Informasi mengenai sistem dan penelitian ini.": "Information about this system and research.",
     "<b>Judul:</b> Klasifikasi dan Prediksi Infiltrasi Air DAS Ciliwung Berdasarkan Tutupan Lahan Menggunakan "
     "SVM dan GRU dengan Pre-Processing Minimum Covariance Determinant":
@@ -232,6 +237,12 @@ EN = {
         "This system was developed to classify land cover (Pervious, Half-Pervious, Impervious) and predict water "
         "infiltration conditions in the Ciliwung watershed using Sentinel-2 imagery, with an SVM model for "
         "classification and a GRU model for infiltration prediction.",
+    "<b>Dosen Pembimbing:</b>": "<b>Supervisors:</b>",
+    "<b>Sumber Data:</b>": "<b>Data Sources:</b>",
+    "Citra multispektral Sentinel-2 Level-2A dari program {link}":
+        "Sentinel-2 Level-2A multispectral imagery from the {link} programme",
+    "Shapefile batas administrasi kecamatan di wilayah DAS Ciliwung":
+        "Administrative district boundary shapefile of the Ciliwung watershed area",
     "Panduan penggunaan sistem CiliWatch: klasifikasi tutupan lahan dan prediksi infiltrasi.":
         "CiliWatch user guide: land cover classification and infiltration prediction.",
     "Panduan Klasifikasi": "Classification Guide",
@@ -294,23 +305,25 @@ EN = {
     "- Setelah klasifikasi selesai, klik **Simpan ke Database**. Hasil dan gambar peta tersimpan.\n"
     "- Satu hasil tersimpan = satu titik data deret waktu yang nantinya dipakai untuk melatih dan menjalankan "
     "prediksi GRU.\n"
-    "- Tab **Riwayat** menampilkan seluruh periode yang sudah tersimpan untuk tiap kecamatan.\n"
+    "- Tab **Riwayat** menampilkan seluruh periode yang sudah tersimpan untuk tiap kecamatan. User biasa hanya melihat "
+    "riwayat miliknya sendiri, dan hasilnya tidak ikut ke data bersama.\n"
     "- Semakin banyak periode yang disimpan, semakin baik data untuk model prediksi.":
         "- When classification finishes, click **Save to Database**. The results and the map image are saved.\n"
         "- One saved result = one time-series data point, later used to train and run GRU predictions.\n"
-        "- The **History** tab shows every saved period for each district.\n"
+        "- The **History** tab shows every saved period for each district. Regular users see only their own "
+        "history, and their results are not added to the shared data.\n"
         "- The more periods you save, the better the data for the prediction model.",
     "#### Prediksi Infiltrasi (GRU)": "#### Infiltration Prediction (GRU)",
-    "Bagian ini memprediksi nilai infiltrasi (S, mm) satu periode ke depan dari riwayat hasil klasifikasi tutupan "
+    "Bagian ini memprediksi nilai infiltrasi (S, mm) satu tahun ke depan dari rata-rata tahunan hasil klasifikasi tutupan "
     "lahan yang sudah tersimpan di database.":
-        "This section predicts the infiltration value (S, mm) one period ahead from the land cover classification "
-        "history saved in the database.",
+        "This section predicts the infiltration value (S, mm) one year ahead from the yearly averages of the land "
+        "cover classification results saved in the database.",
     "Prasyarat: setiap kecamatan sudah punya beberapa periode hasil klasifikasi tersimpan di database (lakukan "
     "Panduan Klasifikasi sampai langkah *Simpan ke Database* untuk tiap tahun/periode citra). Untuk melatih model, "
-    "tiap kecamatan butuh lebih banyak periode daripada nilai lookback.":
+    "tiap kecamatan butuh lebih banyak tahun daripada nilai lookback.":
         "Prerequisite: each district already has several periods of classification results saved in the database "
         "(follow the Classification Guide through the *Save to Database* step for each image year/period). To train "
-        "a model, each district needs more periods than the lookback value.",
+        "a model, each district needs more years than the lookback value.",
     "**Alur singkat:** Latih Model Infiltrasi → Evaluasi → Prediksi Infiltrasi → Perbarui Model":
         "**Quick flow:** Train Infiltration Model → Evaluate → Infiltration Prediction → Update Model",
     "- Buka **Prediksi → Latih Model Infiltrasi**, tab **Latih**.\n"
@@ -340,10 +353,10 @@ EN = {
     "data observasi terakhir.\n"
     "- Pilih **model SVM** dan upload **6 band citra** kecamatan tersebut (untuk menggambar peta).\n"
     "- Klik **Jalankan Prediksi Infiltrasi**. Hasilnya:\n"
-    "  - nilai **S prediksi** untuk periode berikutnya,\n"
+    "  - nilai **S prediksi** untuk tahun berikutnya,\n"
     "  - peta infiltrasi **kondisi saat ini** (per piksel),\n"
-    "  - peta infiltrasi **prediksi** periode berikutnya (satu warna per kecamatan, karena GRU memprediksi nilai "
-    "agregat, bukan per piksel).\n"
+    "  - peta **prediksi** tahun berikutnya (hanya visualisasi: pola citra diskalakan, karena GRU memprediksi satu "
+    "nilai per kecamatan).\n"
     "- Grafik **Analisis Temporal** menampilkan garis Aktual dan Prediksi dalam satu grafik.":
         "- Open **Prediction → Infiltration Prediction**, **Prediction** tab.\n"
         "- Select the **district**, **target year**, and **GRU model**. The target year is limited to at most 1 "
@@ -352,8 +365,8 @@ EN = {
         "- Click **Run Infiltration Prediction**. The output:\n"
         "  - the **predicted S** value for the next period,\n"
         "  - an infiltration map of the **current condition** (per pixel),\n"
-        "  - an infiltration map of the **predicted** next period (one color per district, because GRU predicts "
-        "an aggregate value, not per pixel).\n"
+        "  - a **predicted** map for the next year (visualization only: the image pattern is scaled, because GRU "
+        "predicts one value per district).\n"
         "- The **Temporal Analysis** chart shows the Actual and Prediction lines in one chart.",
     "Prediksi tidak diperpanjang lebih dari 1 tahun karena kesalahan akan menumpuk jika hasil prediksi dipakai "
     "lagi sebagai input.":
@@ -361,12 +374,13 @@ EN = {
         "as input.",
     "4. Riwayat & Perbarui Model":"4. History & Update Model",
     "- Tab **Riwayat** menampilkan tabel S per periode (aktual dan prediksi). Jika ada baris prediksi duplikat, "
-    "tersedia tombol untuk membersihkannya.\n"
+    "tersedia tombol untuk membersihkannya. User biasa hanya melihat riwayat prediksi miliknya sendiri.\n"
     "- Tab **Perbarui Model (Semi-Otomatis)** dipakai setelah ada data klasifikasi baru: pilih model acuan, klik "
     "**Latih Ulang & Evaluasi**, bandingkan metrik model lama dan baru, lalu putuskan apakah model baru disimpan.\n"
     "- Menyimpan model baru **tidak** menghapus model lama; keduanya tetap bisa dipilih.":
         "- The **History** tab shows a table of S per period (actual and predicted). If there are duplicate "
-        "prediction rows, a button is available to clean them up.\n"
+        "prediction rows, a button is available to clean them up. Regular users see only their own prediction "
+        "history.\n"
         "- The **Update Model (Semi-Automatic)** tab is used once new classification data exists: pick a reference "
         "model, click **Retrain & Evaluate**, compare the old and new model metrics, then decide whether to save "
         "the new model.\n"
@@ -452,35 +466,32 @@ EN = {
     # ---------------- Model GRU (gru_common) ----------------
     "#### Tentang Metode: Gated Recurrent Unit (GRU)": "#### About the Method: Gated Recurrent Unit (GRU)",
     "**GRU** adalah jenis *recurrent neural network* untuk data berurutan (deret waktu). Ia membaca beberapa "
-    "periode sebelumnya secara berurutan sambil membawa *hidden state* sebagai 'ingatan', lalu dipakai untuk "
-    "memprediksi periode berikutnya. GRU memakai dua gerbang — **update gate** dan **reset gate** — untuk "
+    "tahun sebelumnya secara berurutan sambil membawa *hidden state* sebagai 'ingatan', lalu dipakai untuk "
+    "memprediksi tahun berikutnya. GRU memakai dua gerbang — **update gate** dan **reset gate** — untuk "
     "memutuskan informasi lama mana yang dipertahankan atau dilupakan. Pada sistem ini, GRU memprediksi nilai "
-    "**S (infiltrasi, mm)** satu periode ke depan dari riwayat hasil klasifikasi tutupan lahan.":
+    "**S (infiltrasi, mm)** satu tahun ke depan dari rata-rata tahunan hasil klasifikasi tutupan lahan tiap kecamatan.":
         "**GRU** is a type of *recurrent neural network* for sequential (time-series) data. It reads several "
-        "previous periods in order while carrying a *hidden state* as 'memory', which is then used to predict the "
-        "next period. GRU uses two gates — the **update gate** and the **reset gate** — to decide which old "
-        "information to keep or forget. In this system, GRU predicts the **S (infiltration, mm)** value one period "
-        "ahead from the land cover classification history.",
+        "previous years in order while carrying a *hidden state* as 'memory', which is then used to predict the "
+        "next year. GRU uses two gates — the **update gate** and the **reset gate** — to decide which old "
+        "information to keep or forget. In this system, GRU predicts the **S (infiltration, mm)** value one year "
+        "ahead from the yearly averages of the land cover classification results for each district.",
     "**1. Persamaan GRU pada tiap langkah waktu t**": "**1. GRU equations at each time step t**",
     "kandidat state": "candidate state",
-    "x_t = fitur periode ke-t, h_t = hidden state, σ = sigmoid, ⊙ = perkalian elemen. Jumlah elemen h_t adalah "
+    "x_t = fitur tahun ke-t, h_t = hidden state, σ = sigmoid, ⊙ = perkalian elemen. Jumlah elemen h_t adalah "
     "**hidden size**.":
-        "x_t = features of period t, h_t = hidden state, σ = sigmoid, ⊙ = element-wise product. The number of "
+        "x_t = features of year t, h_t = hidden state, σ = sigmoid, ⊙ = element-wise product. The number of "
         "elements in h_t is the **hidden size**.",
     "**2. Arsitektur model di sistem ini**": "**2. Model architecture in this system**",
-    "- **Input sekuens**: `lookback` periode terakhir × 4 fitur (%Pervious, %Half-Pervious, %Impervious, CN "
-    "komposit).\n"
+    "- **Input sekuens**: `lookback` tahun berturut-turut × 4 fitur rata-rata tahunan (%Impervious, %Half-Pervious, "
+    "%Pervious, CN komposit).\n"
     "- **Lapisan GRU** (`hidden size` unit) → menghasilkan hidden state terakhir.\n"
-    "- **Digabung** dengan penanda bulan periode target: sin dan cos bulan.\n"
-    "- **Dense (1 unit)** → nilai S yang diprediksi.\n"
+    "- **Dense (1 unit)** → nilai S tahun berikutnya.\n"
     "- Dilatih dengan loss **MSE** dan optimizer **Adam**.":
-        "- **Input sequence**: the last `lookback` periods × 4 features (%Pervious, %Half-Pervious, %Impervious, "
-        "composite CN).\n"
+        "- **Input sequence**: `lookback` consecutive years × 4 yearly average features (%Impervious, %Half-Pervious, "
+        "%Pervious, composite CN).\n"
         "- **GRU layer** (`hidden size` units) → produces the last hidden state.\n"
-        "- **Concatenated** with a target-period month marker: the sin and cos of the month.\n"
-        "- **Dense (1 unit)** → the predicted S value.\n"
+        "- **Dense (1 unit)** → the next year's S value.\n"
         "- Trained with **MSE** loss and the **Adam** optimizer.",
-    "bulan periode target": "target period month",
     "**3. Standardisasi data (Z-score)**": "**3. Data standardization (Z-score)**",
     "μ dan σ dihitung dari data latih saja, lalu dipakai juga untuk data uji dan prediksi.":
         "μ and σ are computed from the training data only, then also applied to test data and predictions.",
@@ -625,12 +636,17 @@ EN = {
     "Informasi model tidak bisa ditampilkan: {e}": "The model information could not be displayed: {e}",
 
     # ---------------- Train Infiltration Model ----------------
-    "Fitur per periode: persentase Pervious/Half-pervious/Impervious serta CN komposit hasil klasifikasi tutupan "
-    "lahan (bukan citra secara langsung). Target prediksi adalah S (Potential Maximum Retention, mm), dihitung dari "
-    "CN komposit periode berikutnya.":
-        "Features per period: the Pervious/Half-pervious/Impervious percentages and the composite CN from the land "
-        "cover classification (not the imagery directly). The prediction target is S (Potential Maximum Retention, "
-        "mm), computed from the next period's composite CN.",
+    "Hasil klasifikasi tiap citra dirata-ratakan per kecamatan per tahun karena tanggal citra tidak teratur. "
+    "Fitur per tahun: persentase Impervious/Half-pervious/Pervious dan CN komposit. Dengan sliding window, "
+    "beberapa tahun berturut-turut dipakai untuk memprediksi S (Potential Maximum Retention, mm) tahun berikutnya. "
+    "Sekuens dibagi acak menjadi 20% uji (mengikuti Train Ratio), lalu sisanya 80% latih dan 20% validasi.":
+        "Each image's classification results are averaged per district per year because image dates are irregular. "
+        "Features per year: the Impervious/Half-pervious/Pervious percentages and composite CN. With a sliding "
+        "window, several consecutive years are used to predict S (Potential Maximum Retention, mm) for the next year. "
+        "The sequences are randomly split into 20% test (following Train Ratio), then the rest into 80% training and "
+        "20% validation.",
+    "Butuh minimal 3 sekuens untuk membagi data latih, validasi, dan uji (tersedia {n}).":
+        "At least 3 sequences are needed to split the training, validation, and test data ({n} available).",
     "Belum ada data riwayat klasifikasi tutupan lahan di database. Jalankan Klasifikasi Tutupan Lahan dan simpan "
     "hasilnya ke database terlebih dahulu sebelum melatih model GRU.":
         "There is no land cover classification history in the database yet. Run Land Cover Classification and "
@@ -638,10 +654,10 @@ EN = {
     "Kecamatan (gabungkan beberapa kecamatan untuk memperbanyak data sekuens)":
         "Districts (combine several districts to get more sequence data)",
     "Panjang sekuens (lookback)": "Sequence length (lookback)",
-    "Berapa periode klasifikasi sebelumnya yang dipakai sebagai input untuk memprediksi 1 periode berikutnya. "
-    "Nilai kecil (2–3) cocok kalau data per kecamatan masih sedikit; nilai besar butuh banyak periode tersimpan.":
-        "How many previous classification periods are used as input to predict the next period. Small values "
-        "(2–3) suit districts with little data; large values need many saved periods.",
+    "Berapa tahun berturut-turut yang dipakai sebagai input untuk memprediksi S tahun berikutnya. "
+    "Makin besar nilainya, makin sedikit sekuens yang bisa dibentuk dari data tahunan.":
+        "How many consecutive years are used as input to predict the next year's S. The larger the value, the "
+        "fewer sequences can be built from the yearly data.",
     "Jumlah unit memori di lapisan GRU. Terlalu kecil → model kurang mampu menangkap pola; terlalu besar → mudah "
     "overfitting pada data sedikit. Umumnya 8–16.":
         "The number of memory units in the GRU layer. Too small → the model struggles to capture patterns; too "
@@ -663,10 +679,10 @@ EN = {
     "Latih Model GRU": "Train GRU Model",
     "Mengambil riwayat klasifikasi dari database & menyusun sekuens...":
         "Fetching the classification history from the database & building sequences...",
-    "Tidak cukup data untuk membentuk sekuens. Setiap kecamatan butuh lebih dari {lookback} periode klasifikasi "
-    "tersimpan. Jumlah periode saat ini: {n}":
-        "Not enough data to build sequences. Each district needs more than {lookback} saved classification "
-        "periods. Current number of periods: {n}",
+    "Tidak cukup data untuk membentuk sekuens. Setiap kecamatan butuh lebih dari {lookback} tahun berturut-turut. "
+    "Jumlah tahun saat ini: {n}":
+        "Not enough data to build sequences. Each district needs more than {lookback} consecutive years. Current "
+        "number of years: {n}",
     "Melatih GRU ({epochs} epochs, hidden_size={hidden})...": "Training GRU ({epochs} epochs, hidden_size={hidden})...",
     "Gagal menyimpan model ke database ({e}) — model tetap tersedia untuk diunduh di bawah.":
         "Failed to save the model to the database ({e}) — the model is still available to download below.",
@@ -675,6 +691,8 @@ EN = {
     " Tersimpan di database dengan model_id={id}.": " Saved in the database with model_id={id}.",
     "**Metrik Data Latih**": "**Training Data Metrics**",
     "**Metrik Data Uji**": "**Test Data Metrics**",
+    "Metrik data validasi: MAE {mae}, RMSE {rmse}, R² {r2}. Jumlah sekuens: latih {latih}, validasi {val}, uji {uji}.":
+        "Validation metrics: MAE {mae}, RMSE {rmse}, R² {r2}. Sequences: {latih} training, {val} validation, {uji} test.",
     "Tidak ada data uji (train ratio 100% atau data terlalu sedikit).": "No test data (train ratio 100% or too little data).",
     "Bundel berisi model GRU + scaler. Bisa diunggah di Evaluasi/Prediksi Infiltrasi bila database tidak dipakai.":
         "A bundle containing the GRU model + scaler. It can be uploaded in Evaluate/Infiltration Prediction when "
@@ -699,11 +717,11 @@ EN = {
     "Upload file model terlebih dahulu.": "Upload a model file first.",
     "Pilih kecamatan untuk data uji.": "Select a district for the test data.",
     "Memuat model...": "Loading model...",
-    "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} periode).":
-        "This district's historical data is not enough for lookback={lookback} ({n} periods available).",
+    "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} tahun).":
+        "This district's historical data is not enough for lookback={lookback} ({n} years available).",
     "Terjadi kesalahan saat evaluasi: {e}": "An error occurred during evaluation: {e}",
-    "Model '{model}' diuji dengan data kecamatan {kec} ({n} periode) pada {waktu} — selesai dalam {durasi} detik.":
-        "Model '{model}' was tested on {kec} district data ({n} periods) at {waktu} — finished in {durasi} seconds.",
+    "Model '{model}' diuji dengan data kecamatan {kec} ({n} tahun) pada {waktu} — selesai dalam {durasi} detik.":
+        "Model '{model}' was tested on {kec} district data ({n} years) at {waktu} — finished in {durasi} seconds.",
     "Data uji masih sedikit, sehingga metrik (terutama R²) belum stabil.":
         "There is still little test data, so the metrics (especially R²) are not yet stable.",
     "S Aktual (mm)": "Actual S (mm)",
@@ -730,12 +748,14 @@ EN = {
         "Computed directly from each pixel's land cover class (SVM classification of the uploaded bands). CN is "
         "fixed per class (Pervious 74, Half-Pervious 85, Impervious 98), and S is computed from that CN. This map "
         "shows the current condition, not a prediction.",
-    "**3. Peta Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**  \n"
-    "Seluruh area berwarna sama karena GRU memprediksi nilai S agregat per kecamatan, bukan per piksel. GRU tidak "
-    "memprediksi sebaran spasial kelas lahan di masa depan.":
-        "**3. Next-Period Infiltration Prediction Map (per district)**  \n"
-        "The whole area has one color because GRU predicts an aggregate S value per district, not per pixel. GRU "
-        "does not predict the future spatial distribution of land classes.",
+    "**3. Peta Prediksi Infiltrasi Tahun Berikutnya (per kecamatan)**  \n"
+    "Peta ini hanya visualisasi, bukan keluaran model. GRU memprediksi satu nilai S per kecamatan, jadi pola citra "
+    "acuan diskalakan agar rata-ratanya sama dengan S prediksi. GRU tidak memprediksi sebaran spasial kelas lahan di "
+    "masa depan.":
+        "**3. Next-Year Infiltration Prediction Map (per district)**  \n"
+        "This map is only a visualization, not a model output. GRU predicts one S value per district, so the "
+        "reference image pattern is scaled so its mean equals the predicted S. GRU does not predict the future "
+        "spatial distribution of land classes.",
     "**4. Warna pada Peta**  \n"
     "Kedua peta memakai skala warna tetap S = 5–90 mm (rentang teoretis untuk CN 74–98) agar bisa dibandingkan:":
         "**4. Map Colors**  \n"
@@ -754,12 +774,11 @@ EN = {
         "(vegetation, open soil).\n"
         "- **Transparent**: pixels outside the district boundary (NoData), not counted.",
     "**5. Analisis Temporal dan Riwayat**  \n"
-    "Garis/baris **Aktual** berasal dari hasil klasifikasi yang tersimpan di database, sedangkan **Prediksi** "
-    "berasal dari model GRU. Prediksi dibatasi maksimal 1 tahun setelah data observasi terakhir.":
+    "Garis/baris **Aktual** adalah rata-rata tahunan hasil klasifikasi yang tersimpan di database, sedangkan "
+    "**Prediksi** berasal dari model GRU. Prediksi dibatasi 1 tahun setelah tahun data terakhir.":
         "**5. Temporal Analysis and History**  \n"
-        "The **Actual** line/rows come from the classification results saved in the database, while "
-        "**Prediction** comes from the GRU model. Predictions are limited to at most 1 year after the last "
-        "observation.",
+        "The **Actual** line/rows are the yearly averages of the classification results saved in the database, while "
+        "**Prediction** comes from the GRU model. Predictions are limited to 1 year after the last data year.",
     "Perbarui Model (Semi-Otomatis)": "Update Model (Semi-Automatic)",
     "Tahun target prediksi": "Prediction target year",
     "Dibatasi maksimal 1 tahun setelah data observasi terakhir, karena error akan menumpuk kalau hasil prediksi "
@@ -774,11 +793,11 @@ EN = {
     "**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**":
         "**Upload This District's 6 Image Bands (required, same as in Land Cover Classification)**",
     "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band ini) dan "
-    "infiltrasi PREDIKSI periode berikutnya per kecamatan (dari GRU, 1 warna rata karena GRU memprediksi nilai "
-    "agregat, bukan per piksel).":
+    "visualisasi PREDIKSI tahun berikutnya (pola citra ini diskalakan agar rata-ratanya sama dengan S prediksi GRU, "
+    "karena GRU hanya memprediksi satu nilai per kecamatan).":
         "Used to draw 2 maps: CURRENT CONDITION infiltration per pixel (from the SVM classification of these bands) "
-        "and PREDICTED next-period infiltration per district (from GRU, one flat color because GRU predicts an "
-        "aggregate value, not per pixel).",
+        "and a visualization of the NEXT-YEAR PREDICTION (this image's pattern is scaled so its mean equals the "
+        "predicted S, because GRU predicts only one value per district).",
     "Jalankan Prediksi Infiltrasi": "Run Infiltration Prediction",
     "Belum ada data klasifikasi tutupan lahan tersimpan di database. Jalankan Klasifikasi Tutupan Lahan dan simpan "
     "hasilnya terlebih dahulu.":
@@ -789,28 +808,30 @@ EN = {
     "Pilih kecamatan dan model GRU terlebih dahulu.": "Select a district and a GRU model first.",
     "Pilih model SVM terlebih dahulu (dipakai untuk peta per-piksel).": "Select an SVM model first (used for the per-pixel map).",
     "Lengkapi band yang belum diupload: {band}.": "Upload the missing bands: {band}.",
-    "Kecamatan ini baru punya {n} periode klasifikasi tersimpan, butuh minimal {lookback} (sesuai lookback model).":
-        "This district only has {n} saved classification periods; it needs at least {lookback} (the model's lookback).",
-    "Prediksi infiltrasi untuk {kec} — periode setelah {tgl}": "Infiltration prediction for {kec} — the period after {tgl}",
-    "Diprediksi dari {lookback} periode terakhir (hingga {tgl}). Horizon prediksi dibatasi sampai tahun {tahun} "
-    "dari data observasi terakhir — prediksi tidak diperpanjang lebih jauh karena kesalahan akan terakumulasi jika "
-    "memakai hasil prediksi sebelumnya sebagai input berikutnya.":
-        "Predicted from the last {lookback} periods (up to {tgl}). The prediction horizon is limited to the year "
-        "{tahun} from the last observation — predictions are not extended further because errors accumulate when "
-        "previous predictions are used as the next input.",
+    "Kecamatan ini tidak punya data {lookback} tahun berturut-turut sampai {tahun} (sesuai lookback model).":
+        "This district does not have {lookback} consecutive years of data up to {tahun} (the model's lookback).",
+    "Model ini dilatih dengan format lama (per citra). Latih ulang model dengan data tahunan terlebih dahulu.":
+        "This model was trained with the old per-image format. Retrain the model with yearly data first.",
+    "Prediksi infiltrasi untuk {kec} — tahun {tahun}": "Infiltration prediction for {kec} — year {tahun}",
+    "Diprediksi dari rata-rata {lookback} tahun terakhir (data terakhir {tgl}). Horizon prediksi dibatasi sampai "
+    "tahun {tahun} — prediksi tidak diperpanjang lebih jauh karena kesalahan akan terakumulasi jika memakai hasil "
+    "prediksi sebelumnya sebagai input berikutnya.":
+        "Predicted from the averages of the last {lookback} years (latest data {tgl}). The prediction horizon is "
+        "limited to the year {tahun} — predictions are not extended further because errors accumulate when previous "
+        "predictions are used as the next input.",
     "**Infiltrasi Kondisi Saat Ini (per piksel)**": "**Current Condition Infiltration (per pixel)**",
     "Infiltrasi Saat Ini (per piksel) — {kec}": "Current Infiltration (per pixel) — {kec}",
-    "**Prediksi Infiltrasi Periode Berikutnya (per kecamatan)**": "**Next-Period Infiltration Prediction (per district)**",
-    "Prediksi Infiltrasi Periode Berikutnya — {kec}\n(GRU, setelah {tgl})": "Next-Period Infiltration Prediction — {kec}\n(GRU, after {tgl})",
+    "**Prediksi Infiltrasi Tahun Berikutnya (per kecamatan)**": "**Next-Year Infiltration Prediction (per district)**",
+    "Prediksi Infiltrasi Tahun {tahun} — {kec}\n(GRU)": "Infiltration Prediction for {tahun} — {kec}\n(GRU)",
     "Gagal menggambar peta spasial: {e}": "Failed to draw the spatial maps: {e}",
     "Terjadi kesalahan saat memprediksi: {e}": "An error occurred while predicting: {e}",
     "**Analisis Temporal**": "**Temporal Analysis**",
-    "Menampilkan tren S untuk kecamatan yang sama dengan di atas: {kec}. Garis 'Aktual' dari data klasifikasi "
-    "tutupan lahan tersimpan (riwayat sebenarnya), garis 'Prediksi' dari hasil GRU (periode_prediksi = tahun "
-    "terakhir data aktual + 1).":
-        "Showing the S trend for the same district as above: {kec}. The 'Actual' line comes from the saved land "
-        "cover classification data (the real history), and the 'Prediction' line comes from GRU results "
-        "(prediction period = the last actual year + 1).",
+    "Menampilkan tren S tahunan untuk kecamatan yang sama dengan di atas: {kec}. Garis 'Aktual' adalah rata-rata "
+    "tahunan data klasifikasi tutupan lahan tersimpan, garis putus-putus 'Prediksi' dari hasil GRU untuk tahun "
+    "setelah data aktual terakhir.":
+        "Showing the yearly S trend for the same district as above: {kec}. The 'Actual' line is the yearly average of "
+        "the saved land cover classification data, and the dashed 'Prediction' line comes from GRU results for the "
+        "year after the last actual data.",
     "Belum ada data klasifikasi maupun prediksi untuk kecamatan ini.": "There is no classification or prediction data for this district yet.",
     "Pilih kecamatan di atas untuk melihat tren perubahan infiltrasi antar periode.":
         "Select a district above to see how infiltration changes between periods.",
@@ -896,7 +917,7 @@ EN = {
         "Impervious = 98), then **S** (Potential Maximum Retention, mm). The smaller the S value, the more "
         "impervious the land, and the lower its infiltration potential. These per-period S values form the time "
         "series used for GRU prediction.",
-    "Import Massal (Admin)": "Bulk Import (Admin)",
+    "Import Massal": "Bulk Import",
     "Belum ada hasil klasifikasi tersimpan di database.": "No classification results saved in the database yet.",
     "Belum ada klasifikasi tersimpan untuk {kec}.": "No saved classifications for {kec} yet.",
     "Lihat peta periode": "View map for period",
@@ -913,11 +934,11 @@ EN = {
     "Klasifikasi banyak tanggal sekaligus dari folder, lalu simpan ke database sebagai riwayat untuk GRU. Struktur "
     "folder: folder induk → folder kabupaten/kota (mis. `Kabupaten_Bogor`) → folder kecamatan (mis. "
     "`BABAKAN_MADANG` atau `Babakan Madang`) → folder tanggal (mis. `2023-01-05`) berisi 6 band (B02, B03, B04, "
-    "B08, B11, B12). Peta per tanggal tidak disimpan.":
+    "B08, B11, B12).":
         "Classify many dates at once from a folder, then save them to the database as history for GRU. Folder "
         "structure: parent folder → regency/city folder (e.g. `Kabupaten_Bogor`) → district folder (e.g. "
         "`BABAKAN_MADANG` or `Babakan Madang`) → date folder (e.g. `2023-01-05`) containing the 6 bands (B02, B03, "
-        "B04, B08, B11, B12). Per-date maps are not saved.",
+        "B04, B08, B11, B12).",
     "Path folder induk": "Parent folder path",
     "Kecamatan yang diimport": "Districts to import",
     "Lewati tanggal yang sudah ada di database": "Skip dates already in the database",
@@ -965,8 +986,8 @@ EN = {
     "Lengkapi model dan band yang belum diupload: {kurang}.": "Provide the missing model and bands: {kurang}.",
     "Membaca band & menghitung indeks spektral...": "Reading bands & computing spectral indices...",
     "Menjalankan klasifikasi SVM (piksel valid saja)...": "Running SVM classification (valid pixels only)...",
-    "Klasifikasi terakhir untuk {kec} dijalankan pada {waktu} dengan model '{model}' (alpha ENDISI = {alpha}).":
-        "The last classification for {kec} ran at {waktu} with model '{model}' (ENDISI alpha = {alpha}).",
+    "Klasifikasi terakhir untuk {kec} dijalankan pada {waktu} dengan model '{model}'.":
+        "The last classification for {kec} ran at {waktu} with model '{model}'.",
     "**CN Komposit & S (Potential Maximum Retention)**": "**Composite CN & S (Potential Maximum Retention)**",
     "Persentase Pervious": "Pervious Percentage",
     "CN per kelas (HSG kelas C): Pervious=74, Half-pervious=85, Impervious=98. CN komposit = Σ(%luas × CN) / 100 "
@@ -974,10 +995,13 @@ EN = {
         "CN per class (HSG class C): Pervious=74, Half-pervious=85, Impervious=98. Composite CN = Σ(%area × CN) / "
         "100 (eq 2.21). S = 25400/CN − 254, mm (eq 2.22) — this value is the GRU training target.",
     "Simpan ke Database": "Save to Database",
-    "Hasil prediksi ini tidak disimpan ke database. Penyimpanan data hanya bisa dilakukan oleh admin.":
-        "This prediction is not saved to the database. Only admins can save data.",
-    "Hasil ini tidak disimpan ke database. Penyimpanan data hanya bisa dilakukan oleh admin.":
-        "This result is not saved to the database. Only admins can save data.",
+    "Hasil prediksi ini tersimpan di tab Riwayat milikmu dan tidak ikut masuk ke data bersama.":
+        "This prediction is saved in your History tab and is not added to the shared data.",
+    "Hasil ini tersimpan di tab Riwayat milikmu dan tidak ikut masuk ke data bersama.":
+        "This result is saved in your History tab and is not added to the shared data.",
+    "Hasil tampil, tapi gagal disimpan ke riwayatmu: {e}": "The result is shown, but it could not be saved to your history: {e}",
+    "Belum ada riwayat klasifikasi milikmu.": "You have no classification history yet.",
+    "Belum ada riwayat prediksi milikmu.": "You have no prediction history yet.",
     "Data tersimpan, tapi gambar peta gagal disimpan: {e}": "The data was saved, but the map image could not be saved: {e}",
     "Tersimpan ke database — {kec}, periode {tgl}. Data ini sekarang bisa dipakai sebagai riwayat untuk "
     "training/prediksi GRU.":

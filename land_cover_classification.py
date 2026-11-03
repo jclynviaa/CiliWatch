@@ -6,7 +6,8 @@ from style import page_header, placeholder_content
 from model_store import model_picker
 from daftar_kecamatan import DAFTAR_KECAMATAN
 from i18n import t
-from prediksi_svm import prediksi_svm
+from prediksi_svm import prediksi_svm, siapkan_citra
+from auth import gambar_riwayat, riwayat_saya, simpan_riwayat
 
 page_header(
     t("Klasifikasi Tutupan Lahan"),
@@ -138,16 +139,57 @@ def penjelasan_hasil():
     ))
 
 
-_is_admin = (st.session_state.get("user") or {}).get("role") == "admin"
+_user = st.session_state.get("user") or {}
+_is_admin = _user.get("role") == "admin"
 if _is_admin:
-    tab_klas, tab_hist, tab_import = st.tabs([t("Klasifikasi"), t("Riwayat"), t("Import Massal (Admin)")])
-else:  # user biasa: tab History & Import Massal hanya untuk admin
-    tab_klas, tab_hist, tab_import = st.container(), None, None
+    tab_klas, tab_hist, tab_import = st.tabs([t("Klasifikasi"), t("Riwayat"), t("Import Massal")])
+else:  # user biasa: tab Riwayat hanya berisi hasilnya sendiri, Import Massal khusus admin
+    tab_klas, tab_hist = st.tabs([t("Klasifikasi"), t("Riwayat")])
+    tab_import = None
 
 # ============================================================
-# TAB HISTORY — riwayat hasil klasifikasi tersimpan di database (admin saja)
+# TAB RIWAYAT — admin: data bersama di database; user biasa: riwayat miliknya sendiri
 # ============================================================
-if tab_hist is not None:
+if not _is_admin:
+    with tab_hist:
+        import pandas as pd
+
+        penjelasan_hasil()
+        st.divider()
+        try:
+            _punya_saya = riwayat_saya(_user["user_id"], "klasifikasi")
+        except Exception as e:
+            _punya_saya = []
+            st.error(t("Tidak dapat terhubung ke database: {e}", e=e))
+
+        if not _punya_saya:
+            st.info(t("Belum ada riwayat klasifikasi milikmu."))
+        else:
+            st.dataframe(
+                pd.DataFrame([{
+                    "Waktu": x["waktu"].strftime("%Y-%m-%d %H:%M"),
+                    "Kecamatan": x["kecamatan"],
+                    "Tanggal Citra": x["periode"],
+                    "Model": x["model"],
+                    "Pervious (%)": round(x["hasil"]["persen_pervious"], 2),
+                    "Half-Pervious (%)": round(x["hasil"]["persen_half_pervious"], 2),
+                    "Impervious (%)": round(x["hasil"]["persen_impervious"], 2),
+                    "CN Komposit": round(x["hasil"]["cn_komposit"], 2),
+                    "S (mm)": round(x["hasil"]["s_mm"], 2),
+                } for x in _punya_saya]).rename(columns=t),
+                hide_index=True, width="stretch",
+            )
+            _pilih = st.selectbox(
+                t("Lihat peta periode"), _punya_saya, key="lcc_riwayat_saya",
+                format_func=lambda x: f"{x['kecamatan']} — {x['periode']} ({x['waktu'].strftime('%Y-%m-%d %H:%M')})",
+            )
+            _gambar = gambar_riwayat(_user["user_id"], _pilih["id"])
+            if _gambar:
+                st.image(_gambar, width="stretch")
+            else:
+                st.info(t("Peta untuk periode ini belum tersimpan."))
+
+if _is_admin:
     with tab_hist:
         import pandas as pd
 
@@ -257,45 +299,17 @@ def _temukan_scene(folder_kec):
 def _klasifikasi_scene(paths, bundle):
     """Hitung luas/persen/CN/S satu scene (rumus sama dengan tab Classification). paths = {band: path}."""
     import numpy as np
-    import rasterio
-    arr, nodata_val = {}, None
-    for b in BANDS_IMPORT:
-        with rasterio.open(paths[b]) as src:
-            arr[b] = src.read(1).astype("float32")
-            if src.nodata is not None:
-                nodata_val = src.nodata
-    eps = 1e-10
-    dn = [arr[b] for b in BANDS_IMPORT]
-    if nodata_val is not None:
-        nodata_mask = np.zeros(dn[0].shape, bool)
-        for a in dn:
-            nodata_mask |= (a == nodata_val)
-    else:
-        nodata_mask = np.ones(dn[0].shape, bool)
-        for a in dn:
-            nodata_mask &= (a == 0)
-    dn_valid = np.ones(dn[0].shape, bool)
-    for a in dn:
-        dn_valid &= (a > 0) & (a <= 10000)
-    valid = dn_valid & ~nodata_mask
+    citra = siapkan_citra(paths)
+    valid = citra["valid"]
     if not valid.any():
         raise ValueError("tidak ada piksel valid")
-    B02, B03, B04, B08, B11, B12 = (a / 10000.0 for a in dn)
-    ndvi = (B08 - B04) / (B08 + B04 + eps)
-    mndwi = (B03 - B11) / (B03 + B11 + eps)
-    evi = np.clip(2.5 * (B08 - B04) / (B08 + 6 * B04 - 7.5 * B02 + 1 + 1e-3), -1, 2.5)
-    swir = B11 / (B12 + eps)
-    m2 = mndwi ** 2
-    alpha = (2 * float(B02[valid].mean())) / (float(swir[valid].mean()) + float(m2[valid].mean()) + eps)
-    endisi = (B02 - alpha * (swir + m2)) / (B02 + alpha * (swir + m2) + eps)
-    lswi = (B08 - B11) / (B08 + B11 + eps)
 
-    feats = np.stack([ndvi, mndwi, evi, endisi], axis=-1).reshape(-1, 4)
+    feats = citra["fitur"].reshape(-1, 4)
     vflat = valid.reshape(-1)
     clf, scaler = bundle["model"], bundle["scaler"]
     pred = np.full(vflat.shape[0], "", dtype=object)
     pred[vflat] = prediksi_svm(clf, scaler.transform(feats[vflat]))
-    water = ((lswi > 0.2) & valid).reshape(-1)
+    water = ((citra["lswi"] > 0.2) & valid).reshape(-1)
 
     km2 = 100 / 1_000_000
     total = int(vflat.sum())
@@ -320,7 +334,7 @@ if tab_import is not None:
             "Klasifikasi banyak tanggal sekaligus dari folder, lalu simpan ke database sebagai riwayat untuk GRU. "
             "Struktur folder: folder induk → folder kabupaten/kota (mis. `Kabupaten_Bogor`) → folder kecamatan "
             "(mis. `BABAKAN_MADANG` atau `Babakan Madang`) → folder tanggal (mis. `2023-01-05`) berisi 6 band "
-            "(B02, B03, B04, B08, B11, B12). Peta per tanggal tidak disimpan."
+            "(B02, B03, B04, B08, B11, B12)."
         ))
         folder_induk = st.text_input(
             t("Path folder induk"), placeholder=r"C:\SKRIPSI\DATASET\CITRA", key="imp_folder",
@@ -548,75 +562,23 @@ with tab_klas:
                 import io
                 import datetime
                 import numpy as np
-                import rasterio
                 import joblib
                 import pandas as pd
                 import matplotlib.pyplot as plt
 
                 with st.spinner(t("Membaca band & menghitung indeks spektral...")):
-                    arrays = {}
-                    nodata_val = None
-                    for b, f in band_files.items():
-                        with rasterio.open(f) as src:
-                            arrays[b] = src.read(1).astype("float32")
-                            if src.nodata is not None:
-                                nodata_val = src.nodata
+                    citra = siapkan_citra(band_files)
+                    valid_mask, nodata_mask = citra["valid"], citra["nodata"]
+                    if not valid_mask.any():
+                        raise ValueError(t(
+                            "Citra ini tidak punya piksel valid, jadi tidak bisa diklasifikasi. "
+                            "Band yang kosong: {band}. Periksa atau unduh ulang file tersebut.",
+                            band="-",
+                        ))
 
-                    eps = 1e-10
-                    B02_dn, B03_dn, B04_dn, B08_dn, B11_dn, B12_dn = (arrays[b] for b in BANDS)
-
-                    # Piksel di luar area kecamatan (NoData) — dikeluarkan total
-                    if nodata_val is not None:
-                        nodata_mask = (B02_dn == nodata_val)
-                        for arr in (B03_dn, B04_dn, B08_dn, B11_dn, B12_dn):
-                            nodata_mask |= (arr == nodata_val)
-                    else:
-                        nodata_mask = (
-                            (B02_dn == 0) & (B03_dn == 0) & (B04_dn == 0)
-                            & (B08_dn == 0) & (B11_dn == 0) & (B12_dn == 0)
-                        )
-
-                    # Filter DN valid: 0 < DN <= 10000 di SEMUA band (sesuai script ground truth)
-                    dn_valid = (
-                        (B02_dn > 0) & (B02_dn <= 10000)
-                        & (B03_dn > 0) & (B03_dn <= 10000)
-                        & (B04_dn > 0) & (B04_dn <= 10000)
-                        & (B08_dn > 0) & (B08_dn <= 10000)
-                        & (B11_dn > 0) & (B11_dn <= 10000)
-                        & (B12_dn > 0) & (B12_dn <= 10000)
-                    )
-                    valid_mask = dn_valid & ~nodata_mask
-
-                    # Konversi DN -> reflektansi (DN / 10000), sesuai script ground truth
-                    B02 = B02_dn / 10000.0
-                    B03 = B03_dn / 10000.0
-                    B04 = B04_dn / 10000.0
-                    B08 = B08_dn / 10000.0
-                    B11 = B11_dn / 10000.0
-                    B12 = B12_dn / 10000.0
-
-                    ndvi = (B08 - B04) / (B08 + B04 + eps)
-                    mndwi = (B03 - B11) / (B03 + B11 + eps)
-
-                    evi_denom = B08 + 6 * B04 - 7.5 * B02 + 1
-                    evi = 2.5 * (B08 - B04) / (evi_denom + 1e-3)
-                    evi = np.clip(evi, -1, 2.5)
-
-                    # Parameter alpha (Lampiran 7): dihitung dari rata-rata piksel VALID di citra ini.
-                    # alpha = 2*mean(Blue) / (mean(SWIR1/SWIR2) + mean(MNDWI^2))
-                    swir_ratio = B11 / (B12 + eps)
-                    mndwi2 = mndwi ** 2
-                    mean_blue = float(B02[valid_mask].mean())
-                    mean_swir_ratio = float(swir_ratio[valid_mask].mean())
-                    mean_mndwi2 = float(mndwi2[valid_mask].mean())
-                    alpha = (2 * mean_blue) / (mean_swir_ratio + mean_mndwi2 + eps)
-
-                    blue_swir = B02 - alpha * (swir_ratio + mndwi2)
-                    blue_swir_denom = B02 + alpha * (swir_ratio + mndwi2)
-                    endisi = blue_swir / (blue_swir_denom + eps)
-                    lswi = (B08 - B11) / (B08 + B11 + eps)  # Subbab 2.3.6.5 — indikator kandungan air permukaan
-
-                    feats = np.stack([ndvi, mndwi, evi, endisi], axis=-1)
+                    B02, B03, B04 = citra["B02"], citra["B03"], citra["B04"]
+                    ndvi, mndwi, evi, endisi, lswi = (citra[k] for k in ("ndvi", "mndwi", "evi", "endisi", "lswi"))
+                    feats = citra["fitur"]
                     h, w, _ = feats.shape
                     flat = feats.reshape(-1, 4)
                     valid_flat = valid_mask.reshape(-1)
@@ -717,7 +679,6 @@ with tab_klas:
                     "color_map": color_map,
                     "luas_df": luas_df,
                     "idx_df": idx_df,
-                    "alpha": alpha,
                     "persen_pervious": persen.get("Pervious", 0.0),
                     "persen_half_pervious": persen.get("Half-Pervious", 0.0),
                     "persen_impervious": persen.get("Impervious", 0.0),
@@ -733,6 +694,18 @@ with tab_klas:
                 }
                 st.session_state["lcc_opacity"] = 100  # tiap klasifikasi baru mulai dari 100%
 
+                if not _is_admin:
+                    try:
+                        r_baru = st.session_state["lcc_result"]
+                        simpan_riwayat(
+                            _user["user_id"], "klasifikasi", kecamatan, tanggal_citra, handle.name,
+                            {k: float(r_baru[k]) for k in ("persen_pervious", "persen_half_pervious", "persen_impervious",
+                                                           "cn_komposit", "s_mm")},
+                            gambar=r_baru["image_bytes"],
+                        )
+                    except Exception as e:
+                        st.warning(t("Hasil tampil, tapi gagal disimpan ke riwayatmu: {e}", e=e))
+
             except ImportError as e:
                 st.error(t("Library belum lengkap ({e}). Jalankan: `{cmd}`.", e=e, cmd="pip install rasterio joblib pandas matplotlib numpy"))
             except Exception as e:
@@ -742,8 +715,8 @@ with tab_klas:
     if "lcc_result" in st.session_state:
         r = st.session_state["lcc_result"]
         st.success(t(
-            "Klasifikasi terakhir untuk {kec} dijalankan pada {waktu} dengan model '{model}' (alpha ENDISI = {alpha}).",
-            kec=r['kecamatan'], waktu=r['waktu'], model=r.get('model', '-'), alpha=f"{r['alpha']:.4f}",
+            "Klasifikasi terakhir untuk {kec} dijalankan pada {waktu} dengan model '{model}'.",
+            kec=r['kecamatan'], waktu=r['waktu'], model=r.get('model', '-'),
         ))
         if "color_map" in r:
             tampilkan_peta(r["input_u8"], r["color_map"], t("Klasifikasi Tutupan Lahan") + f" — {r['kecamatan']}", "lcc_opacity")
@@ -765,9 +738,9 @@ with tab_klas:
         ))
 
         st.write("")
-        # Menyimpan ke database khusus admin: user biasa hanya bisa melihat hasil klasifikasi
+        # Menyimpan ke data bersama khusus admin: hasil user biasa masuk ke riwayat pribadinya
         if not _is_admin:
-            st.caption(t("Hasil ini tidak disimpan ke database. Penyimpanan data hanya bisa dilakukan oleh admin."))
+            st.caption(t("Hasil ini tersimpan di tab Riwayat milikmu dan tidak ikut masuk ke data bersama."))
         elif st.button(t("Simpan ke Database"), type="primary", key="lcc_save_db"):
             try:
                 import db

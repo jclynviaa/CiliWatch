@@ -67,7 +67,8 @@ with tab_klas:
             "- Setelah klasifikasi selesai, klik **Simpan ke Database**. Hasil dan gambar peta tersimpan.\n"
             "- Satu hasil tersimpan = satu titik data deret waktu yang nantinya dipakai untuk melatih "
             "dan menjalankan prediksi GRU.\n"
-            "- Tab **Riwayat** menampilkan seluruh periode yang sudah tersimpan untuk tiap kecamatan.\n"
+            "- Tab **Riwayat** menampilkan seluruh periode yang sudah tersimpan untuk tiap kecamatan. "
+            "User biasa hanya melihat riwayat miliknya sendiri, dan hasilnya tidak ikut ke data bersama.\n"
             "- Semakin banyak periode yang disimpan, semakin baik data untuk model prediksi."
         ))
 
@@ -77,14 +78,14 @@ with tab_klas:
 with tab_pred:
     st.markdown(t("#### Prediksi Infiltrasi (GRU)"))
     st.write(t(
-        "Bagian ini memprediksi nilai infiltrasi (S, mm) satu periode ke depan dari riwayat hasil klasifikasi "
+        "Bagian ini memprediksi nilai infiltrasi (S, mm) satu tahun ke depan dari rata-rata tahunan hasil klasifikasi "
         "tutupan lahan yang sudah tersimpan di database."
     ))
 
     st.info(t(
         "Prasyarat: setiap kecamatan sudah punya beberapa periode hasil klasifikasi tersimpan di database "
         "(lakukan Panduan Klasifikasi sampai langkah *Simpan ke Database* untuk tiap tahun/periode citra). "
-        "Untuk melatih model, tiap kecamatan butuh lebih banyak periode daripada nilai lookback."
+        "Untuk melatih model, tiap kecamatan butuh lebih banyak tahun daripada nilai lookback."
     ))
 
     st.markdown(t("**Alur singkat:** Latih Model Infiltrasi → Evaluasi → Prediksi Infiltrasi → Perbarui Model"))
@@ -116,10 +117,10 @@ with tab_pred:
             "1 tahun setelah data observasi terakhir.\n"
             "- Pilih **model SVM** dan upload **6 band citra** kecamatan tersebut (untuk menggambar peta).\n"
             "- Klik **Jalankan Prediksi Infiltrasi**. Hasilnya:\n"
-            "  - nilai **S prediksi** untuk periode berikutnya,\n"
+            "  - nilai **S prediksi** untuk tahun berikutnya,\n"
             "  - peta infiltrasi **kondisi saat ini** (per piksel),\n"
-            "  - peta infiltrasi **prediksi** periode berikutnya (satu warna per kecamatan, karena GRU "
-            "memprediksi nilai agregat, bukan per piksel).\n"
+            "  - peta **prediksi** tahun berikutnya (hanya visualisasi: pola citra diskalakan, karena GRU "
+            "memprediksi satu nilai per kecamatan).\n"
             "- Grafik **Analisis Temporal** menampilkan garis Aktual dan Prediksi dalam satu grafik."
         ))
         st.caption(t(
@@ -130,7 +131,8 @@ with tab_pred:
     with st.expander(t("4. Riwayat & Perbarui Model"), expanded=True):
         st.markdown(t(
             "- Tab **Riwayat** menampilkan tabel S per periode (aktual dan prediksi). Jika ada baris "
-            "prediksi duplikat, tersedia tombol untuk membersihkannya.\n"
+            "prediksi duplikat, tersedia tombol untuk membersihkannya. User biasa hanya melihat riwayat "
+            "prediksi miliknya sendiri.\n"
             "- Tab **Perbarui Model (Semi-Otomatis)** dipakai setelah ada data klasifikasi baru: pilih "
             "model acuan, klik **Latih Ulang & Evaluasi**, bandingkan metrik model lama dan baru, lalu "
             "putuskan apakah model baru disimpan.\n"

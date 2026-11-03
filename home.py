@@ -58,20 +58,25 @@ _admin = (st.session_state.get("user") or {}).get("role") == "admin"
 _href_cls = "train_classification_model" if _admin else "land_cover_classification"
 _href_prd = "train_infiltration_model" if _admin else "infiltration_prediction"
 
-col1, col2, col3 = st.columns(3, gap="medium")
+# Kartu Persiapan Data hanya untuk admin; user biasa cukup Klasifikasi dan Prediksi
+if _admin:
+    col1, col2, col3 = st.columns(3, gap="medium")
+else:
+    col2, col3 = st.columns(2, gap="medium")
 
-with col1:
-    st.markdown("""
-    <a class="card-link" href="/preprocessing_mcd" target="_self">
-        <div class="feature-card">
-            <div class="icon">🗂️</div>
-            <h3>@@JUDUL@@</h3>
-            <p>@@DESC@@</p>
-        </div>
-    </a>
-    """.replace("@@JUDUL@@", t("Persiapan Data")).replace("@@DESC@@", t("Pra-pemrosesan MCD membersihkan outlier dari dataset ground truth "
-                              "(NDVI, MNDWI, EVI, ENDISI) sebelum dipakai untuk training.")),
-        unsafe_allow_html=True)
+if _admin:
+    with col1:
+        st.markdown("""
+        <a class="card-link" href="/preprocessing_mcd" target="_self">
+            <div class="feature-card">
+                <div class="icon">🗂️</div>
+                <h3>@@JUDUL@@</h3>
+                <p>@@DESC@@</p>
+            </div>
+        </a>
+        """.replace("@@JUDUL@@", t("Persiapan Data")).replace("@@DESC@@", t("Pra-pemrosesan MCD membersihkan outlier dari dataset ground truth "
+                                  "(NDVI, MNDWI, EVI, ENDISI) sebelum dipakai untuk training.")),
+            unsafe_allow_html=True)
 
 with col2:
     st.markdown("""
@@ -98,5 +103,5 @@ with col3:
     </a>
     """.replace("@@PRD@@", _href_prd).replace("@@JUDUL@@", t("Prediksi")).replace("@@DESC@@", t(
         "Melatih dan mengevaluasi model GRU, lalu memprediksi nilai infiltrasi (S) "
-        "DAS Ciliwung per kecamatan untuk periode berikutnya.")),
+        "DAS Ciliwung per kecamatan untuk tahun berikutnya.")),
         unsafe_allow_html=True)

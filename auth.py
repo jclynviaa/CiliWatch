@@ -14,7 +14,7 @@ import secrets
 
 import streamlit as st
 import streamlit.components.v1 as components
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, LargeBinary, String, func
 
 import db
 from i18n import t
@@ -46,6 +46,21 @@ class SesiLogin(db.Base):
     kedaluwarsa = Column(DateTime, nullable=False)
 
 
+class RiwayatPengguna(db.Base):
+    """Riwayat pribadi user biasa. Terpisah dari data bersama, jadi tidak ikut dipakai melatih GRU."""
+    __tablename__ = "riwayat_pengguna"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("pengguna.user_id"), nullable=False, index=True)
+    jenis = Column(String(20), nullable=False)  # 'klasifikasi' | 'prediksi'
+    kecamatan = Column(String(100), nullable=False)
+    periode = Column(String(20), nullable=False)  # tanggal citra atau tahun prediksi
+    model = Column(String(200), nullable=True)
+    hasil = Column(JSON, nullable=False)
+    gambar = Column(LargeBinary, nullable=True)  # PNG hasil klasifikasi
+    waktu_dibuat = Column(DateTime, nullable=False, default=dt.datetime.utcnow)
+
+
 _tabel_siap = False
 
 
@@ -54,6 +69,7 @@ def _pastikan_tabel():
     if not _tabel_siap:
         Pengguna.__table__.create(db.get_engine(), checkfirst=True)
         SesiLogin.__table__.create(db.get_engine(), checkfirst=True)
+        RiwayatPengguna.__table__.create(db.get_engine(), checkfirst=True)
         _migrasi_role()
         _buat_admin_bawaan()
         _tabel_siap = True
@@ -390,8 +406,39 @@ def hapus_pengguna(user_id: int) -> tuple[bool, str]:
             return False, t("Akun admin tidak bisa dihapus.")
         nama = u.username
         s.query(SesiLogin).filter_by(user_id=user_id).delete()
+        s.query(RiwayatPengguna).filter_by(user_id=user_id).delete()
         s.delete(u)
     return True, t("Akun {nama} dihapus.", nama=nama)
+
+
+# ------------------------------------------------------------
+# Riwayat pribadi user biasa
+# ------------------------------------------------------------
+
+def simpan_riwayat(user_id: int, jenis: str, kecamatan: str, periode: str, model: str, hasil: dict, gambar: bytes | None = None):
+    _pastikan_tabel()
+    with db.get_session() as s:
+        s.add(RiwayatPengguna(user_id=user_id, jenis=jenis, kecamatan=kecamatan, periode=str(periode),
+                              model=model, hasil=hasil, gambar=gambar))
+
+
+def riwayat_saya(user_id: int, jenis: str) -> list[dict]:
+    """Riwayat milik user_id saja, terbaru dulu. Waktu dikembalikan dalam WIB."""
+    _pastikan_tabel()
+    with db.get_session() as s:
+        rows = (s.query(RiwayatPengguna.id, RiwayatPengguna.kecamatan, RiwayatPengguna.periode, RiwayatPengguna.model,
+                        RiwayatPengguna.hasil, RiwayatPengguna.waktu_dibuat)
+                .filter_by(user_id=user_id, jenis=jenis)
+                .order_by(RiwayatPengguna.waktu_dibuat.desc()).all())
+        return [{"id": r.id, "kecamatan": r.kecamatan, "periode": r.periode, "model": r.model, "hasil": r.hasil,
+                 "waktu": r.waktu_dibuat + dt.timedelta(hours=7)} for r in rows]
+
+
+def gambar_riwayat(user_id: int, riwayat_id: int) -> bytes | None:
+    _pastikan_tabel()
+    with db.get_session() as s:
+        r = s.query(RiwayatPengguna.gambar).filter_by(id=riwayat_id, user_id=user_id).first()
+        return r.gambar if r else None
 
 
 def logout():

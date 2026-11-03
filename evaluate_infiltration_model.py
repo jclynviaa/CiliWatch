@@ -93,19 +93,23 @@ if st.button(t("Evaluasi Model"), type="primary"):
                     bundle_bytes = uploaded.getvalue()
                 loaded = gru.deserialize_bundle(bundle_bytes)
 
+            if not gru.model_tahunan(loaded):
+                st.error(t("Model ini dilatih dengan format lama (per citra). Latih ulang model dengan data tahunan terlebih dahulu."))
+                st.stop()
+
             kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec_eval)
             hist = db.get_klasifikasi_history(kec["kecamatan_id"])
-            X, m, y, tanggal_target = gru.build_sequences(hist, lookback=loaded["lookback"])
+            X, y, tahun_target = gru.build_sequences(hist, lookback=loaded["lookback"])
 
             if len(X) == 0:
                 st.error(t(
-                    "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} periode).",
-                    lookback=loaded['lookback'], n=len(hist),
+                    "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} tahun).",
+                    lookback=loaded['lookback'], n=len(gru.rata_tahunan(hist)),
                 ))
                 st.stop()
 
             X_s = loaded["x_scaler"].transform(X.reshape(-1, X.shape[-1])).reshape(X.shape)
-            pred_s = loaded["model"].predict([X_s, m], verbose=0).ravel()
+            pred_s = loaded["model"].predict(X_s, verbose=0).ravel()
             pred = loaded["y_scaler"].inverse_transform(pred_s.reshape(-1, 1)).ravel()
 
             mae = float(mean_absolute_error(y, pred))
@@ -119,7 +123,7 @@ if st.button(t("Evaluasi Model"), type="primary"):
                 "waktu": waktu, "model": model_label, "kecamatan": nama_kec_eval,
                 "n": len(X), "durasi": durasi,
                 "mae": mae, "rmse": rmse, "mape": mape, "r2": r2,
-                "tanggal_target": [str(tg) for tg in tanggal_target],
+                "tahun_target": [str(th) for th in tahun_target],
                 "y_actual": [float(v) for v in y], "y_pred": [float(v) for v in pred],
             }
 
@@ -160,12 +164,12 @@ if st.button(t("Evaluasi Model"), type="primary"):
 tab_hasil, tab_info, tab_history = st.tabs([t("Hasil Evaluasi"), t("Informasi Model"), t("Riwayat")])
 
 with tab_hasil:
-    if "eval_gru_result" in st.session_state:
+    if "tahun_target" in st.session_state.get("eval_gru_result", {}):
         import pandas as pd
 
         r = st.session_state["eval_gru_result"]
         st.success(t(
-            "Model '{model}' diuji dengan data kecamatan {kec} ({n} periode) pada {waktu} — selesai dalam {durasi} detik.",
+            "Model '{model}' diuji dengan data kecamatan {kec} ({n} tahun) pada {waktu} — selesai dalam {durasi} detik.",
             model=r['model'], kec=r['kecamatan'], n=r['n'], waktu=r['waktu'], durasi=f"{r['durasi']:.2f}",
         ))
 
@@ -179,7 +183,7 @@ with tab_hasil:
 
         kol_akt, kol_pred = t("S Aktual (mm)"), t("S Prediksi (mm)")
         df_bandingkan = pd.DataFrame({
-            "Tanggal": pd.to_datetime(r["tanggal_target"]),
+            "Tahun": r["tahun_target"],
             kol_akt: r["y_actual"],
             kol_pred: r["y_pred"],
         })
@@ -187,15 +191,15 @@ with tab_hasil:
         st.write(t("**Perbandingan S Aktual vs Prediksi**"))
         import altair as alt
 
-        long = df_bandingkan.melt("Tanggal", var_name="Jenis", value_name="S (mm)")
+        long = df_bandingkan.melt("Tahun", var_name="Jenis", value_name="S (mm)")
         chart = (
             alt.Chart(long)
             .mark_line(point=True)
             .encode(
-                x=alt.X("Tanggal:T", title=t("Periode")),
+                x=alt.X("Tahun:O", title=t("Tahun"), axis=alt.Axis(labelAngle=0)),
                 y=alt.Y("S (mm):Q", title="S (mm)", scale=alt.Scale(zero=False)),
                 color=alt.Color("Jenis:N", title=t("Sumber")),
-                tooltip=[alt.Tooltip("Tanggal:T", title=t("Tanggal")), alt.Tooltip("Jenis:N", title=t("Jenis")), "S (mm):Q"],
+                tooltip=[alt.Tooltip("Tahun:O", title=t("Tahun")), alt.Tooltip("Jenis:N", title=t("Jenis")), "S (mm):Q"],
             )
             .interactive()
         )
@@ -203,9 +207,8 @@ with tab_hasil:
 
         with st.expander(t("Lihat dalam bentuk tabel")):
             tabel = df_bandingkan.copy()
-            tabel["Tanggal"] = tabel["Tanggal"].dt.strftime("%Y-%m-%d")
             tabel[t("Selisih (mm)")] = (tabel[kol_pred] - tabel[kol_akt]).round(4)
-            st.dataframe(tabel.rename(columns={"Tanggal": t("Tanggal")}), hide_index=True, width="stretch")
+            st.dataframe(tabel.rename(columns={"Tahun": t("Tahun")}), hide_index=True, width="stretch")
     else:
         placeholder_content(t("Pilih model dan kecamatan, lalu klik \"Evaluasi Model\" — hasilnya tampil di sini."))
 

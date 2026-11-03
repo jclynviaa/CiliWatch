@@ -191,7 +191,7 @@ def render_svm_explanation(meta=None):
     st.markdown(t("**5. Fitur masukan (dihitung dari band Sentinel-2)**"))
     st.latex(r"NDVI = \frac{B08 - B04}{B08 + B04}\qquad MNDWI = \frac{B03 - B11}{B03 + B11}")
     st.latex(r"EVI = 2.5\,\frac{B08 - B04}{B08 + 6\,B04 - 7.5\,B02 + 1}")
-    st.latex(r"ENDISI = \frac{B02 - \alpha\,\big(\tfrac{B11}{B12} + MNDWI^{2}\big)}{B02 + \alpha\,\big(\tfrac{B11}{B12} + MNDWI^{2}\big)},\quad \alpha = \frac{2\,\overline{B02}}{\overline{B11/B12} + \overline{MNDWI^{2}}}")
+    st.latex(r"ENDISI = \frac{B02 - (B11 + B08)/2}{B02 + (B11 + B08)/2}")
     st.caption(t("Fitur distandarisasi (scaler) sebelum masuk ke SVM, karena SVM sensitif terhadap skala fitur."))
 
     st.markdown(t("**6. Metrik evaluasi**"))
