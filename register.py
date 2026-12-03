@@ -2,7 +2,7 @@ import streamlit as st
 import auth
 from i18n import t, pilih_bahasa
 
-auth.inject_auth_css()
+auth.inject_auth_css(tengah=True)
 
 kiri, kanan = st.columns([1.1, 1], gap="large", vertical_alignment="center")
 
@@ -31,7 +31,8 @@ with kanan:
 
         st.markdown(
             f'<div class="auth-switch">{t("Sudah punya akun?")} '
-            f'<a href="/" target="_self">{t("Masuk di sini!")}</a></div>',
+            f'<a href="/login" target="_self">{t("Masuk di sini!")}</a><br>'
+            f'<a href="/" target="_self" class="auth-back">{t("← Kembali ke Beranda")}</a></div>',
             unsafe_allow_html=True,
         )
 

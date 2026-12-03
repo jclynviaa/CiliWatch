@@ -27,13 +27,14 @@ with kanan:
             user, pesan = auth.login(ident, pw)
             if user:
                 auth.mulai_sesi(user)
-                st.rerun()  # MyApp.py memuat menu lengkap & membuka Home
+                st.switch_page("home.py")  # MyApp.py memuat menu sesuai peran & membuka Beranda
             else:
                 st.error(pesan)
 
         st.markdown(
             f'<div class="auth-switch">{t("Belum punya akun?")} '
-            f'<a href="/register" target="_self">{t("Daftar di sini!")}</a></div>',
+            f'<a href="/register" target="_self">{t("Daftar di sini!")}</a><br>'
+            f'<a href="/" target="_self" class="auth-back">{t("← Kembali ke Beranda")}</a></div>',
             unsafe_allow_html=True,
         )
 

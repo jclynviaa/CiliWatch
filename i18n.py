@@ -55,6 +55,74 @@ def terapkan_cookie_bahasa():
         )
 
 
+# Teks bawaan st.file_uploader ditulis langsung di frontend Streamlit (selalu bahasa Inggris),
+# jadi diterjemahkan di browser: teks asli disimpan supaya bisa dikembalikan saat bahasa = English.
+_UPLOADER_JS = r"""
+<script>
+const w = window.parent, d = w.document;
+const id = "@@BAHASA@@" === "id";
+// Pesan error tampil sebagai tooltip di luar kotak uploader, jadi dicari di seluruh halaman.
+const PESAN = [
+  [/^File must be (.+) or smaller\.$/, "Ukuran file melebihi batas $1."],
+  [/^(.+) files are not allowed\.$/, "File $1 tidak diizinkan."],
+  [/^File size is too small\.$/, "Ukuran file terlalu kecil."],
+  [/^Only one file is allowed\.$/, "Hanya boleh satu file."],
+  [/^Unexpected error\. Please try again\.$/, "Terjadi kesalahan. Silakan coba lagi."],
+];
+// Teks umum ini hanya diganti di dalam kotak uploader.
+const UPLOADER = [
+  [/^Drag and drop (files|a file) here$/, "Seret dan lepas file di sini"],
+  [/^Drag and drop directories here$/, "Seret dan lepas folder di sini"],
+  [/^Upload directories$/, "Unggah folder"],
+  [/^Upload$/, "Unggah"],
+  [/^Add files$/, "Tambah file"],
+  [/^(.+) per file$/, "Maks. $1 per file"],
+];
+const diganti = w.__cwDiganti || (w.__cwDiganti = new Set());
+const ganti = (n, aturan) => {
+  const asli = n.__cwAsli !== undefined && n.nodeValue === n.__cwHasil ? n.__cwAsli : n.nodeValue;
+  for (const [re, isi] of aturan) {
+    if (re.test(asli.trim())) {
+      const hasil = asli.trim().replace(re, isi);
+      if (n.nodeValue !== hasil) { n.__cwAsli = asli; n.__cwHasil = hasil; n.nodeValue = hasil; diganti.add(n); }
+      return;
+    }
+  }
+};
+const telusuri = (akar, aturan) => {
+  if (akar.nodeType === 3) return ganti(akar, aturan);
+  const it = d.createTreeWalker(akar, w.NodeFilter.SHOW_TEXT);
+  for (let n = it.nextNode(); n; n = it.nextNode()) ganti(n, aturan);
+};
+const semuaUploader = () =>
+  d.querySelectorAll('[data-testid="stFileUploader"]').forEach(el => telusuri(el, PESAN.concat(UPLOADER)));
+// Observer dipasang ulang tiap rerun: iframe lama bisa sudah dibuang beserta fungsinya.
+if (w.__cwObserver) w.__cwObserver.disconnect();
+if (id) {
+  w.__cwObserver = new w.MutationObserver(catatan => {
+    for (const c of catatan) {
+      if (c.type === "characterData") telusuri(c.target, PESAN);
+      c.addedNodes.forEach(n => telusuri(n, PESAN));
+    }
+    semuaUploader();
+  });
+  w.__cwObserver.observe(d.body, {childList: true, subtree: true, characterData: true});
+  telusuri(d.body, PESAN);
+  semuaUploader();
+} else {
+  w.__cwObserver = null;
+  diganti.forEach(n => { if (n.nodeValue === n.__cwHasil) n.nodeValue = n.__cwAsli; });
+  diganti.clear();
+}
+</script>
+"""
+
+
+def terjemahkan_uploader():
+    """Panggil di MyApp.py setiap run: terjemahkan teks bawaan st.file_uploader sesuai bahasa aktif."""
+    components.html(_UPLOADER_JS.replace("@@BAHASA@@", bahasa()), height=0)
+
+
 # ============================================================
 # KAMUS TERJEMAHAN — teks Indonesia (persis seperti di kode) -> English
 # ============================================================
@@ -68,7 +136,7 @@ EN = {
     "Kelola Pengguna": "Manage Users",
     "Peran: {peran}": "Role: {peran}",
     "Keluar": "Logout",
-    "👤 Pengguna / Masuk": "👤 User / Login",
+    "👤 Masuk": "👤 Log In",
     "Konten modul ini masih dalam pengembangan.": "This module's content is still under development.",
     "Latih": "Train",
     "Riwayat": "History",
@@ -139,7 +207,11 @@ EN = {
     "Hasil Evaluasi": "Evaluation Results",
     "Gagal menyimpan model ke database: {e}": "Failed to save the model to the database: {e}",
     "Terjadi kesalahan saat melatih model: {e}": "An error occurred while training the model: {e}",
-    "Membaca & sampling data...": "Reading & sampling data...",
+    "Tahap 1/3: membaca & sampling data": "Step 1/3: reading & sampling data",
+    "Tahap 2/3: fitting MCD per kelas...": "Step 2/3: fitting MCD per class...",
+    "Tahap 3/3: menerapkan threshold & menyimpan inlier": "Step 3/3: applying the threshold & saving inliers",
+    "{tahap} — batch {i}/{n}": "{tahap} — batch {i}/{n}",
+    "{tahap} — batch {i}": "{tahap} — batch {i}",
     "**Performa Saat Pelatihan (Benchmark)**": "**Training Performance (Benchmark)**",
     "#### 💡 Penjelasan Hasil (Output Explanation)": "#### 💡 Output Explanation",
 
@@ -166,6 +238,7 @@ EN = {
     "DAFTAR": "REGISTER",
     "Sudah punya akun?": "Already have an account?",
     "Masuk di sini!": "Log in here!",
+    "← Kembali ke Beranda": "← Back to Home",
     "Akun berhasil dibuat. Silakan login.": "Account created. Please log in.",
     "Akun berhasil dibuat. Email konfirmasi sudah dikirim, silakan login.":
         "Account created. A confirmation email has been sent, please log in.",
@@ -180,7 +253,6 @@ EN = {
     "Isi username/email dan password.": "Enter your username/email and password.",
     "Username/email atau password salah.": "Incorrect username/email or password.",
     "Pengguna tidak ditemukan.": "User not found.",
-    "Password {nama} berhasil direset.": "Password for {nama} has been reset.",
     "Akun admin tidak bisa dihapus.": "The admin account cannot be deleted.",
     "Akun {nama} dihapus.": "Account {nama} deleted.",
 
@@ -193,9 +265,6 @@ EN = {
     "Peran ditentukan dari username: hanya akun bernama `admin` yang menjadi admin, akun lain berperan user.":
         "The role is determined by the username: only the account named `admin` is an admin; all other accounts are users.",
     "Pilih akun": "Select account",
-    "**Reset password**": "**Reset password**",
-    "Password baru (min. 8 karakter)": "New password (min. 8 characters)",
-    "Reset Password": "Reset Password",
     "**Hapus akun**": "**Delete account**",
     "Ya, hapus akun {nama}": "Yes, delete account {nama}",
     "Hapus Akun": "Delete Account",
@@ -330,14 +399,14 @@ EN = {
     "- Pilih kecamatan yang datanya dipakai. Menggabungkan beberapa kecamatan memperbanyak data latih.\n"
     "- Atur hyperparameter: **lookback**, **hidden size**, **epochs**, **train ratio**, **learning rate**. "
     "Arahkan kursor ke tanda (?) untuk penjelasan tiap parameter.\n"
-    "- Titik awal yang disarankan: lookback 3, hidden size 10, epochs 100, train ratio 80%, learning rate 0,001.\n"
+    "- Titik awal yang disarankan: lookback 3, hidden size 3, epochs 100, train ratio 80%, learning rate 0,01.\n"
     "- Klik **Latih Model GRU**. Model dan metriknya (MAE, RMSE, MAPE, R²) tersimpan di database.\n"
     "- Tab **Riwayat** menampilkan semua model GRU yang pernah dilatih.":
         "- Open **Prediction → Train Infiltration Model**, **Train** tab.\n"
         "- Select the districts whose data to use. Combining several districts increases the training data.\n"
         "- Set the hyperparameters: **lookback**, **hidden size**, **epochs**, **train ratio**, **learning rate**. "
         "Hover over the (?) icon for an explanation of each parameter.\n"
-        "- Suggested starting point: lookback 3, hidden size 10, epochs 100, train ratio 80%, learning rate 0.001.\n"
+        "- Suggested starting point: lookback 3, hidden size 3, epochs 100, train ratio 80%, learning rate 0.01.\n"
         "- Click **Train GRU Model**. The model and its metrics (MAE, RMSE, MAPE, R²) are saved to the database.\n"
         "- The **History** tab shows every GRU model that has been trained.",
     "- Buka **Prediksi → Evaluasi Model Infiltrasi**.\n"
@@ -522,9 +591,10 @@ EN = {
 
     # ---------------- Pre-processing (MCD) ----------------
     "Input: file parquet atau CSV ground truth (kolom NDVI, MNDWI, EVI, ENDISI, LABEL, dan KECAMATAN bila ada). "
-    "Karena ukurannya besar (GB-an), diarahkan lewat path file, bukan upload.":
+    "Bisa lewat path atau browse file; untuk file besar (GB-an) gunakan path karena upload dibatasi ukurannya.":
         "Input: a ground truth parquet or CSV file (columns NDVI, MNDWI, EVI, ENDISI, LABEL, and KECAMATAN if "
-        "available). Because the files are large (GB-sized), they are read from a file path, not uploaded.",
+        "available). Use a path or browse for the file; for large (GB-sized) files use a path, since uploads are "
+        "size-limited.",
     "Dijalankan pada {waktu} — selesai membaca {n} baris dari file.": "Ran at {waktu} — finished reading {n} rows from the file.",
     "Kecamatan dipakai: ": "Districts used: ",
     "semua kecamatan di file": "all districts in the file",
@@ -534,28 +604,36 @@ EN = {
     "**Hasil Akhir — Inlier vs Outlier (seluruh dataset)**": "**Final Result — Inliers vs Outliers (entire dataset)**",
     "Dataset bersih (semua inlier, {n} baris) disimpan ke: `{path}` — siap dipakai di Latih Model Klasifikasi.":
         "The clean dataset (all inliers, {n} rows) was saved to: `{path}` — ready to use in Train Classification Model.",
-    "Folder per kecamatan (path)": "Folder per district (path)",
-    "Path file gabungan": "Combined file path",
+    "File per kecamatan": "File per district",
+    "File per kecamatan (parquet/csv), boleh beberapa sekaligus": "Per-district files (parquet/csv), several at once",
+    "File gabungan": "Combined file",
+    "Hasil akan disimpan sebagai `{path}`.": "The result will be saved as `{path}`.",
     "Path folder berisi file per kecamatan (parquet/csv)": "Path to the folder of per-district files (parquet/csv)",
     "Folder hasil Colab (Per_Kecamatan/parquet atau /csv). File dibaca langsung dari disk, tanpa upload, jadi aman "
     "untuk file berukuran GB.":
         "The Colab output folder (Per_Kecamatan/parquet or /csv). Files are read straight from disk without "
         "uploading, so GB-sized files are fine.",
-    "Pilih satu atau beberapa kecamatan. File-nya dicari di folder di atas (mis. BOJONG_GEDE.parquet untuk Bojong "
-    "Gede).":
-        "Select one or more districts. Their files are looked up in the folder above (e.g. BOJONG_GEDE.parquet for "
-        "Bojong Gede).",
-    "Isi path folder di atas supaya file kecamatan terpilih bisa ditemukan.":
-        "Fill in the folder path above so the selected districts' files can be found.",
-    "File tidak ditemukan di folder untuk: ": "No file found in the folder for: ",
+    "Terisi otomatis sesuai nama file yang diunggah atau yang ada di folder "
+    "(mis. BOJONG_GEDE.parquet untuk Bojong Gede). Hapus kecamatan yang tidak ingin diproses.":
+        "Filled automatically from the names of the uploaded files or the files in the folder "
+        "(e.g. BOJONG_GEDE.parquet for Bojong Gede). Remove any district you don't want to process.",
+    "Nama file tidak cocok dengan kecamatan mana pun, jadi dilewati: ":
+        "These file names don't match any district, so they are skipped: ",
+    "Isi path folder atau upload file di atas supaya file kecamatan terpilih bisa ditemukan.":
+        "Fill in the folder path or upload the files above so the selected districts' files can be found.",
+    "File tidak ditemukan untuk: ": "No file found for: ",
     "{n} kecamatan siap — total {mb} MB, dibaca bertahap dari disk.": "{n} districts ready — {mb} MB in total, read from disk in batches.",
-    "Path file ground truth — (parquet/csv)": "Ground truth file path — (parquet/csv)",
+    "File ground truth (parquet/csv)": "Ground truth file (parquet/csv)",
     "Hanya baris dari kecamatan terpilih yang diproses MCD dan masuk ke file hasil bersih. Hasil ini otomatis "
     "menjadi input Latih Model Klasifikasi.":
         "Only rows from the selected districts are processed by MCD and written to the clean output file. This "
         "output automatically becomes the input for Train Classification Model.",
     "File ini tidak memiliki kolom KECAMATAN — seluruh data diproses.": "This file has no KECAMATAN column — all data is processed.",
     "Path untuk menyimpan hasil bersih (inlier saja) — (parquet/csv)": "Path to save the clean output (inliers only) — (parquet/csv)",
+    "Terisi otomatis: folder mengikuti tempat simpan terakhir, nama file mengikuti data yang dipilih. "
+    "Boleh diubah sesuai kebutuhan.":
+        "Filled in automatically: the folder follows the last save location and the file name follows the selected data. "
+        "You can change it as needed.",
     "Maks. sampel per kelas untuk fitting MCD": "Max. samples per class for MCD fitting",
     "Dataset bisa ratusan juta baris, tidak mungkin di-load penuh. MCD di-fit dari sampel acak representatif per "
     "kelas agar tetap ringan diproses.":
@@ -571,7 +649,6 @@ EN = {
     "Jalankan Deteksi Outlier (MCD)": "Run Outlier Detection (MCD)",
     "Isi path file parquet terlebih dahulu.": "Fill in the parquet file path first.",
     "Isi path folder lalu pilih minimal satu kecamatan.": "Fill in the folder path, then select at least one district.",
-    "Menerapkan threshold ke seluruh dataset...": "Applying the threshold to the entire dataset...",
     "Isi path output untuk menjalankan tahap penerapan threshold ke seluruh dataset.":
         "Fill in the output path to run the step that applies the threshold to the entire dataset.",
 
@@ -582,7 +659,7 @@ EN = {
         "The input dataset is the Pre-processing (MCD) output — ground truth data (NDVI, MNDWI, EVI, ENDISI, LABEL) "
         "with outliers removed. The data is split into train and test here before modeling; \"max. samples per "
         "class\" is purely a computation limit, not forced balancing.",
-    "Path dataset hasil MCD (parquet/csv)": "MCD output dataset path (parquet/csv)",
+    "Dataset hasil MCD (parquet/csv)": "MCD output dataset (parquet/csv)",
     "Hanya baris dari kecamatan terpilih yang disampling untuk training model.":
         "Only rows from the selected districts are sampled to train the model.",
     "File ini tidak memiliki kolom KECAMATAN — seluruh data dipakai.": "This file has no KECAMATAN column — all data is used.",
@@ -623,9 +700,9 @@ EN = {
         "Select the model to test, then upload test data with the 4 spectral indices (NDVI, MNDWI, EVI, ENDISI) "
         "and the true LABEL — data never used in training. GRU models are evaluated in the Evaluate Infiltration "
         "Model module (MAE, RMSE, MAPE, R²).",
-    "Upload Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)":
-        "Upload Test Data (parquet/csv — columns: NDVI, MNDWI, EVI, ENDISI, LABEL)",
-    "Pilih model dan unggah data uji terlebih dahulu.": "Select a model and upload test data first.",
+    "Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)":
+        "Test Data (parquet/csv — columns: NDVI, MNDWI, EVI, ENDISI, LABEL)",
+    "Pilih model dan isi data uji terlebih dahulu.": "Select a model and provide test data first.",
     "Kolom berikut tidak ada di data uji: {kolom}.": "These columns are missing from the test data: {kolom}.",
     "Label berikut tidak dikenali dan tidak masuk perhitungan confusion matrix: {label}.":
         "These labels were not recognized and are excluded from the confusion matrix: {label}.",
@@ -659,23 +736,23 @@ EN = {
         "How many consecutive years are used as input to predict the next year's S. The larger the value, the "
         "fewer sequences can be built from the yearly data.",
     "Jumlah unit memori di lapisan GRU. Terlalu kecil → model kurang mampu menangkap pola; terlalu besar → mudah "
-    "overfitting pada data sedikit. Umumnya 8–16.":
+    "overfitting pada data sedikit. Data latih di sini sedikit, jadi ukuran kecil seperti 3 sudah cukup.":
         "The number of memory units in the GRU layer. Too small → the model struggles to capture patterns; too "
-        "large → it easily overfits on little data. Usually 8–16.",
+        "large → it easily overfits on little data. The training data here is small, so a small size such as 3 is enough.",
     "Berapa kali seluruh data latih dilewatkan ke model. Terlalu sedikit → underfitting; terlalu banyak → "
     "overfitting. Biasanya 100–200 sudah cukup.":
         "How many times the full training data is passed through the model. Too few → underfitting; too many → "
         "overfitting. Usually 100–200 is enough.",
     "Persentase data untuk melatih model; sisanya jadi data uji. 80:20 adalah pembagian yang umum dipakai.":
         "The percentage of data used to train the model; the rest becomes test data. 80:20 is a common split.",
-    "Besar langkah pembaruan bobot tiap iterasi. 0,001 adalah nilai awal yang aman; 0,1 cenderung tidak stabil, "
+    "Besar langkah pembaruan bobot tiap iterasi. 0,01 dipakai sebagai nilai awal; 0,1 cenderung tidak stabil, "
     "0,0001 sangat lambat (butuh epochs banyak).":
-        "The step size of each weight update. 0.001 is a safe starting value; 0.1 tends to be unstable, and 0.0001 "
+        "The step size of each weight update. 0.01 is used as the starting value; 0.1 tends to be unstable, and 0.0001 "
         "is very slow (needs many epochs).",
-    "Nilai yang disarankan sebagai titik awal: lookback 3 · hidden size 10 · epochs 100 · train ratio 80% · "
-    "learning rate 0,001. Arahkan kursor ke tanda (?) di tiap parameter untuk penjelasannya.":
-        "Suggested starting values: lookback 3 · hidden size 10 · epochs 100 · train ratio 80% · learning rate "
-        "0.001. Hover over the (?) icon on each parameter for an explanation.",
+    "Nilai yang disarankan sebagai titik awal: lookback 3 · hidden size 3 · epochs 100 · train ratio 80% · "
+    "learning rate 0,01. Arahkan kursor ke tanda (?) di tiap parameter untuk penjelasannya.":
+        "Suggested starting values: lookback 3 · hidden size 3 · epochs 100 · train ratio 80% · learning rate "
+        "0.01. Hover over the (?) icon on each parameter for an explanation.",
     "Latih Model GRU": "Train GRU Model",
     "Mengambil riwayat klasifikasi dari database & menyusun sekuens...":
         "Fetching the classification history from the database & building sequences...",
@@ -700,10 +777,10 @@ EN = {
     "Belum ada riwayat training GRU tersimpan di database.": "No GRU training history saved in the database yet.",
 
     # ---------------- Evaluate Infiltration Model ----------------
-    "Pilih model GRU yang akan diuji, lalu pilih kecamatan sebagai data uji. Data uji diambil dari deret waktu "
+    "Pilih model GRU yang akan diuji, lalu pilih satu, beberapa, atau semua kecamatan sebagai data uji. Data uji diambil dari deret waktu "
     "hasil klasifikasi tutupan lahan yang tersimpan di database; nilai aktual yang dibandingkan adalah S (Potential "
     "Maximum Retention, mm) tiap periode. Evaluasi model SVM dilakukan di modul Evaluasi Model Klasifikasi.":
-        "Select the GRU model to test, then select a district as test data. The test data comes from the land "
+        "Select the GRU model to test, then select one, several, or all districts as test data. The test data comes from the land "
         "cover classification time series saved in the database; the actual value compared is S (Potential Maximum "
         "Retention, mm) for each period. SVM models are evaluated in the Evaluate Classification Model module.",
     "Belum ada model GRU tersimpan. Latih model di halaman Latih Model Infiltrasi, atau upload file model.":
@@ -715,8 +792,26 @@ EN = {
     "Belum ada data riwayat klasifikasi di database.": "No classification history in the database yet.",
     "Pilih model terlebih dahulu.": "Select a model first.",
     "Upload file model terlebih dahulu.": "Upload a model file first.",
-    "Pilih kecamatan untuk data uji.": "Select a district for the test data.",
+    "Pilih minimal satu kecamatan untuk data uji.": "Select at least one district for the test data.",
+    "Bisa satu, beberapa, atau semua kecamatan; bila lebih dari satu, metrik dihitung dari gabungan seluruh data uji.":
+        "One, several, or all districts; with more than one, the metrics are computed from all the test data combined.",
+    "Data historis semua kecamatan terpilih tidak cukup untuk lookback={lookback}.":
+        "None of the selected districts has enough historical data for lookback={lookback}.",
+    "Dilewati karena data historisnya kurang untuk lookback={lookback}: {kec}":
+        "Skipped because their historical data is not enough for lookback={lookback}: {kec}",
+    "{n} kecamatan": "{n} districts",
+    "Model '{model}' diuji dengan data {jml} kecamatan ({n} data uji) pada {waktu} — selesai dalam {durasi} detik.":
+        "Model '{model}' was tested on data from {jml} districts ({n} test samples) at {waktu} — finished in {durasi} seconds.",
+    "Setiap titik adalah satu kecamatan pada satu tahun. Titik yang makin dekat ke garis "
+    "putus-putus berarti prediksinya makin mendekati nilai aktual.":
+        "Each point is one district in one year. The closer a point is to the dashed line, "
+        "the closer the prediction is to the actual value.",
     "Memuat model...": "Loading model...",
+    "Membaca data uji...": "Reading test data...",
+    "Memprediksi data uji... {sudah} / {total} baris": "Predicting test data... {sudah} / {total} rows",
+    "Menghitung metrik evaluasi...": "Computing evaluation metrics...",
+    "Menyusun data uji {kec} ({i}/{n})...": "Preparing test data for {kec} ({i}/{n})...",
+    "Memprediksi S dengan model GRU...": "Predicting S with the GRU model...",
     "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} tahun).":
         "This district's historical data is not enough for lookback={lookback} ({n} years available).",
     "Terjadi kesalahan saat evaluasi: {e}": "An error occurred during evaluation: {e}",
@@ -790,8 +885,8 @@ EN = {
     "{nama} (ID {id}, dilatih {waktu})": "{nama} (ID {id}, trained {waktu})",
     "Model GRU Terlatih": "Trained GRU Model",
     "Model SVM (untuk peta per-piksel)": "SVM model (for the per-pixel map)",
-    "**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**":
-        "**Upload This District's 6 Image Bands (required, same as in Land Cover Classification)**",
+    "**6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**":
+        "**This District's 6 Image Bands (required, same as in Land Cover Classification)**",
     "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band ini) dan "
     "visualisasi PREDIKSI tahun berikutnya (pola citra ini diskalakan agar rata-ratanya sama dengan S prediksi GRU, "
     "karena GRU hanya memprediksi satu nilai per kecamatan).":
@@ -807,7 +902,7 @@ EN = {
         "No saved GRU models yet. Train a model in the Train Infiltration Model module first.",
     "Pilih kecamatan dan model GRU terlebih dahulu.": "Select a district and a GRU model first.",
     "Pilih model SVM terlebih dahulu (dipakai untuk peta per-piksel).": "Select an SVM model first (used for the per-pixel map).",
-    "Lengkapi band yang belum diupload: {band}.": "Upload the missing bands: {band}.",
+    "Lengkapi band yang belum diisi: {band}.": "Provide the missing bands: {band}.",
     "Kecamatan ini tidak punya data {lookback} tahun berturut-turut sampai {tahun} (sesuai lookback model).":
         "This district does not have {lookback} consecutive years of data up to {tahun} (the model's lookback).",
     "Model ini dilatih dengan format lama (per citra). Latih ulang model dengan data tahunan terlebih dahulu.":
@@ -980,10 +1075,16 @@ EN = {
     "Pilih kecamatan": "Select a district",
     "Tanggal Citra": "Image Date",
     "Lokasi folder citra (opsional, untuk dicatat di database)": "Image folder location (optional, recorded in the database)",
-    "**Upload 6 Band Citra (sudah di-mask ke area kecamatan)**": "**Upload 6 Image Bands (already masked to the district area)**",
+    "**6 Band Citra (sudah di-mask ke area kecamatan)**": "**6 Image Bands (already masked to the district area)**",
     "Jalankan Klasifikasi": "Run Classification",
     "Pilih kecamatan terlebih dahulu.": "Select a district first.",
-    "Lengkapi model dan band yang belum diupload: {kurang}.": "Provide the missing model and bands: {kurang}.",
+    "Lengkapi model dan band yang belum diisi: {kurang}.": "Provide the missing model and bands: {kurang}.",
+    "Cara input data": "Data input method",
+    "Path file": "File path",
+    "Path folder": "Folder path",
+    "Browse file": "Browse file",
+    "Batas ukuran upload {mb} MB per file. Kalau file lebih besar, pilih {alt}.":
+        "Upload size limit is {mb} MB per file. For larger files, choose {alt}.",
     "Membaca band & menghitung indeks spektral...": "Reading bands & computing spectral indices...",
     "Menjalankan klasifikasi SVM (piksel valid saja)...": "Running SVM classification (valid pixels only)...",
     "Klasifikasi terakhir untuk {kec} dijalankan pada {waktu} dengan model '{model}'.":
@@ -1001,6 +1102,10 @@ EN = {
         "This result is saved in your History tab and is not added to the shared data.",
     "Hasil tampil, tapi gagal disimpan ke riwayatmu: {e}": "The result is shown, but it could not be saved to your history: {e}",
     "Belum ada riwayat klasifikasi milikmu.": "You have no classification history yet.",
+    "Masuk untuk menyimpan hasil klasifikasi dan melihat riwayatmu.": "Log in to save classification results and see your history.",
+    "Masuk untuk menyimpan hasil prediksi dan melihat riwayatmu.": "Log in to save prediction results and see your history.",
+    "Hasil ini tidak disimpan. Masuk untuk menyimpannya ke riwayatmu.": "This result is not saved. Log in to save it to your history.",
+    "Hasil prediksi ini tidak disimpan. Masuk untuk menyimpannya ke riwayatmu.": "This prediction is not saved. Log in to save it to your history.",
     "Belum ada riwayat prediksi milikmu.": "You have no prediction history yet.",
     "Data tersimpan, tapi gambar peta gagal disimpan: {e}": "The data was saved, but the map image could not be saved: {e}",
     "Tersimpan ke database — {kec}, periode {tgl}. Data ini sekarang bisa dipakai sebagai riwayat untuk "

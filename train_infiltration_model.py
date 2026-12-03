@@ -49,9 +49,9 @@ with tab_train:
             )
         with c3:
             hidden_size = st.select_slider(
-                "Hidden size GRU", options=[3, 5, 8, 10, 16, 32], value=10, key="gru_hidden",
+                "Hidden size GRU", options=[3, 5, 8, 10, 16, 32], value=3, key="gru_hidden",
                 help=t("Jumlah unit memori di lapisan GRU. Terlalu kecil → model kurang mampu menangkap pola; "
-                       "terlalu besar → mudah overfitting pada data sedikit. Umumnya 8–16."),
+                       "terlalu besar → mudah overfitting pada data sedikit. Data latih di sini sedikit, jadi ukuran kecil seperti 3 sudah cukup."),
             )
         with c4:
             epochs = st.select_slider(
@@ -68,14 +68,14 @@ with tab_train:
             )
         with c6:
             learning_rate = st.select_slider(
-                "Learning rate", options=[0.1, 0.01, 0.001, 0.0001], value=0.001, key="gru_lr",
-                help=t("Besar langkah pembaruan bobot tiap iterasi. 0,001 adalah nilai awal yang aman; "
+                "Learning rate", options=[0.1, 0.01, 0.001, 0.0001], value=0.01, key="gru_lr",
+                help=t("Besar langkah pembaruan bobot tiap iterasi. 0,01 dipakai sebagai nilai awal; "
                        "0,1 cenderung tidak stabil, 0,0001 sangat lambat (butuh epochs banyak)."),
             )
 
         st.caption(t(
-            "Nilai yang disarankan sebagai titik awal: lookback 3 · hidden size 10 · epochs 100 · "
-            "train ratio 80% · learning rate 0,001. Arahkan kursor ke tanda (?) di tiap parameter untuk penjelasannya."
+            "Nilai yang disarankan sebagai titik awal: lookback 3 · hidden size 3 · epochs 100 · "
+            "train ratio 80% · learning rate 0,01. Arahkan kursor ke tanda (?) di tiap parameter untuk penjelasannya."
         ))
 
         if st.button(t("Latih Model GRU"), type="primary"):

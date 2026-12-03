@@ -7,6 +7,7 @@ from model_store import model_picker
 from daftar_kecamatan import DAFTAR_KECAMATAN
 from i18n import t
 from prediksi_svm import prediksi_svm, siapkan_citra
+from input_data import input_band
 from auth import gambar_riwayat, riwayat_saya, simpan_riwayat
 
 page_header(
@@ -141,6 +142,7 @@ def penjelasan_hasil():
 
 _user = st.session_state.get("user") or {}
 _is_admin = _user.get("role") == "admin"
+_tamu = not _user.get("user_id")  # belum login: boleh memakai, hasil tidak disimpan
 if _is_admin:
     tab_klas, tab_hist, tab_import = st.tabs([t("Klasifikasi"), t("Riwayat"), t("Import Massal")])
 else:  # user biasa: tab Riwayat hanya berisi hasilnya sendiri, Import Massal khusus admin
@@ -157,12 +159,14 @@ if not _is_admin:
         penjelasan_hasil()
         st.divider()
         try:
-            _punya_saya = riwayat_saya(_user["user_id"], "klasifikasi")
+            _punya_saya = [] if _tamu else riwayat_saya(_user["user_id"], "klasifikasi")
         except Exception as e:
             _punya_saya = []
             st.error(t("Tidak dapat terhubung ke database: {e}", e=e))
 
-        if not _punya_saya:
+        if _tamu:
+            st.info(t("Masuk untuk menyimpan hasil klasifikasi dan melihat riwayatmu."))
+        elif not _punya_saya:
             st.info(t("Belum ada riwayat klasifikasi milikmu."))
         else:
             st.dataframe(
@@ -357,6 +361,10 @@ if tab_import is not None:
                 for nm in sorted(os.listdir(p_kota)):
                     if os.path.isdir(os.path.join(p_kota, nm)):
                         peta_folder.setdefault(_kunci_nama(nm), os.path.join(p_kota, nm))
+            # path yang langsung menunjuk folder kota/kabupaten: kecamatan ada tepat di bawahnya
+            for nm in sorted(os.listdir(folder_induk)):
+                if os.path.isdir(os.path.join(folder_induk, nm)):
+                    peta_folder.setdefault(_kunci_nama(nm), os.path.join(folder_induk, nm))
         elif folder_induk:
             st.error(t("Folder tidak ditemukan."))
 
@@ -539,12 +547,8 @@ with tab_klas:
     )
     handle = model_picker("lcc")
 
-    st.write(t("**Upload 6 Band Citra (sudah di-mask ke area kecamatan)**"))
-    band_files = {}
-    cols = st.columns(3)
-    for i, b in enumerate(BANDS):
-        with cols[i % 3]:
-            band_files[b] = st.file_uploader(b, type=["tif", "jp2"], key=f"lcc_{b}")
+    st.write(t("**6 Band Citra (sudah di-mask ke area kecamatan)**"))
+    band_files = input_band("lcc")
 
     st.write("")
     st.write("")
@@ -556,7 +560,7 @@ with tab_klas:
         if not kecamatan:
             st.error(t("Pilih kecamatan terlebih dahulu."))
         elif handle is None or missing:
-            st.error(t("Lengkapi model dan band yang belum diupload: {kurang}.", kurang=', '.join(missing) if missing else 'model'))
+            st.error(t("Lengkapi model dan band yang belum diisi: {kurang}.", kurang=', '.join(missing) if missing else 'model'))
         else:
             try:
                 import io
@@ -694,7 +698,7 @@ with tab_klas:
                 }
                 st.session_state["lcc_opacity"] = 100  # tiap klasifikasi baru mulai dari 100%
 
-                if not _is_admin:
+                if not _is_admin and not _tamu:
                     try:
                         r_baru = st.session_state["lcc_result"]
                         simpan_riwayat(
@@ -739,7 +743,9 @@ with tab_klas:
 
         st.write("")
         # Menyimpan ke data bersama khusus admin: hasil user biasa masuk ke riwayat pribadinya
-        if not _is_admin:
+        if _tamu:
+            st.caption(t("Hasil ini tidak disimpan. Masuk untuk menyimpannya ke riwayatmu."))
+        elif not _is_admin:
             st.caption(t("Hasil ini tersimpan di tab Riwayat milikmu dan tidak ikut masuk ke data bersama."))
         elif st.button(t("Simpan ke Database"), type="primary", key="lcc_save_db"):
             try:

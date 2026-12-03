@@ -9,4 +9,4 @@ models/
 *.jp2
 
 # gambar peta hasil klasifikasi (dibuat otomatis)
-peta_klasifikasi/
+peta_klasifikasi/mcd_folder_terakhir.txt

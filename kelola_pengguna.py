@@ -16,6 +16,10 @@ except Exception as e:
     st.error(t("Tidak dapat membaca daftar pengguna: {e}", e=e))
     st.stop()
 
+pesan_kp = st.session_state.pop("_kp_pesan", None)
+if pesan_kp:
+    (st.success if pesan_kp[0] else st.error)(pesan_kp[1])
+
 st.write(t("**{n} akun terdaftar**", n=len(pengguna)))
 st.dataframe(
     [{"ID": u["user_id"], "Username": u["username"], "Email": u["email"], t("Peran"): u["role"],
@@ -29,24 +33,14 @@ pilihan = {f"{u['username']} ({u['email']})": u for u in pengguna}
 nama = st.selectbox(t("Pilih akun"), list(pilihan.keys()), key="kp_pilih")
 u = pilihan[nama]
 
-c1, c2 = st.columns(2, gap="large")
+c1, _ = st.columns(2, gap="large")
 with c1:
-    st.write(t("**Reset password**"))
-    pw = st.text_input(t("Password baru (min. 8 karakter)"), type="password", key="kp_pw")
-    if st.button(t("Reset Password"), type="primary", key="kp_reset"):
-        ok, msg = auth.reset_password(u["user_id"], pw)
-        (st.success if ok else st.error)(msg)
-
-with c2:
     st.write(t("**Hapus akun**"))
     if u["role"] == "admin":
         st.info(t("Akun admin tidak bisa dihapus."))
     else:
         konfirm = st.checkbox(t("Ya, hapus akun {nama}", nama=u["username"]), key="kp_konfirm")
         if st.button(t("Hapus Akun"), disabled=not konfirm, key="kp_hapus"):
-            ok, msg = auth.hapus_pengguna(u["user_id"])
-            if ok:
-                st.success(msg)
-                st.rerun()
-            else:
-                st.error(msg)
+            # pesan disimpan dulu supaya tetap tampil setelah halaman dimuat ulang
+            st.session_state["_kp_pesan"] = auth.hapus_pengguna(u["user_id"])
+            st.rerun()

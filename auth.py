@@ -147,9 +147,8 @@ def register(username: str, email: str, password: str, konfirmasi: str) -> tuple
         return False, t("Gagal menyimpan akun ke database: {e}", e=e)
 
 
-def kirim_email_selamat(username: str, email: str) -> tuple[bool, str]:
-    """Kirim email konfirmasi registrasi lewat SMTP (setting di .streamlit/secrets.toml, bagian [email]).
-    Tidak pernah memuat password. Gagal kirim TIDAK membatalkan registrasi."""
+def _kirim_email(tujuan: str, subjek: str, isi: str) -> tuple[bool, str]:
+    """Kirim email lewat SMTP (setting di .streamlit/secrets.toml, bagian [email])."""
     try:
         cfg = st.secrets["email"]
         host = cfg.get("smtp_host", "smtp.gmail.com")
@@ -162,20 +161,10 @@ def kirim_email_selamat(username: str, email: str) -> tuple[bool, str]:
     from email.message import EmailMessage
 
     pesan = EmailMessage()
-    pesan["Subject"] = "Selamat datang di CiliWatch - Registrasi Berhasil"
+    pesan["Subject"] = subjek
     pesan["From"] = f"CiliWatch <{pengirim}>"
-    pesan["To"] = email
-    pesan.set_content(
-        f"Halo {username},\n\n"
-        "Akun CiliWatch kamu berhasil dibuat.\n\n"
-        f"Username : {username}\n"
-        f"Email    : {email}\n\n"
-        "Silakan login untuk mulai menggunakan CiliWatch: klasifikasi tutupan lahan dan "
-        "prediksi infiltrasi air DAS Ciliwung.\n\n"
-        "Demi keamanan, kami tidak pernah mengirim password lewat email. "
-        "Jika kamu tidak merasa mendaftar, abaikan email ini.\n\n"
-        "Salam,\nTim CiliWatch"
-    )
+    pesan["To"] = tujuan
+    pesan.set_content(isi)
     try:
         with smtplib.SMTP(host, port, timeout=15) as smtp:
             smtp.starttls()
@@ -184,6 +173,21 @@ def kirim_email_selamat(username: str, email: str) -> tuple[bool, str]:
         return True, ""
     except Exception as e:
         return False, f"Email tidak terkirim: {e}"
+
+
+def kirim_email_selamat(username: str, email: str) -> tuple[bool, str]:
+    """Email konfirmasi registrasi (tanpa password). Gagal kirim TIDAK membatalkan registrasi."""
+    return _kirim_email(email, "Selamat datang di CiliWatch - Registrasi Berhasil", (
+        f"Halo {username},\n\n"
+        "Akun CiliWatch kamu berhasil dibuat.\n\n"
+        f"Username : {username}\n"
+        f"Email    : {email}\n\n"
+        "Silakan login untuk mulai menggunakan CiliWatch: klasifikasi tutupan lahan dan "
+        "prediksi infiltrasi air DAS Ciliwung.\n\n"
+        "Jaga kerahasiaan password kamu dan jangan bagikan kepada siapa pun. "
+        "Jika kamu tidak merasa mendaftar, abaikan email ini.\n\n"
+        "Salam,\nTim CiliWatch"
+    ))
 
 
 def login(identifier: str, password: str) -> tuple[dict | None, str]:
@@ -227,8 +231,21 @@ def logo_html(tinggi=64, ikon=False, crop=False, cls=""):
         return '<b style="color:#0B3C5D;font-size:1.4rem;">CiliWatch</b>'
 
 
-def inject_auth_css():
-    """Tema halaman Welcome/Login & Register: latar gradasi + kartu kaca + kolom input ber-border."""
+def inject_auth_css(tengah: bool = False):
+    """Tema halaman Welcome/Login & Register: latar gradasi + kartu kaca + kolom input ber-border.
+    Isi halaman Masuk dan Daftar diletakkan tepat di tengah layar secara vertikal.
+    (Parameter `tengah` dipertahankan agar pemanggilan lama tetap jalan; keduanya kini sama-sama di tengah.)"""
+    posisi = """.block-container {
+        min-height: 100vh; display: flex; flex-direction: column; justify-content: center;
+        padding-top: 2rem !important; padding-bottom: 2rem !important; max-width: 1100px !important;
+    }
+    /* blok isi jangan ikut melar setinggi layar, supaya benar-benar bisa ditengahkan */
+    .block-container > [data-testid="stVerticalBlock"] { flex-grow: 0 !important; }
+    /* elemen pembantu tak terlihat (CSS & skrip) jangan ikut memakan jarak di atas kartu */
+    .block-container > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(style),
+    .block-container > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(iframe) {
+        display: none !important;
+    }"""
     st.markdown("""
     <style>
     [data-testid="stHeader"] { display: none !important; }
@@ -238,7 +255,7 @@ def inject_auth_css():
             radial-gradient(circle at 8% 8%, rgba(242,177,52,0.14) 0%, transparent 36%),
             linear-gradient(135deg, #0a2f47 0%, #0B3C5D 45%, #14707a 100%);
     }
-    .block-container { padding-top: 15vh !important; max-width: 1100px !important; }
+    @@POSISI@@
 
     /* ---- teks sisi kiri ---- */
     .auth-brand { display:flex; align-items:center; gap:22px; margin:0 0 4px 0; }
@@ -295,11 +312,17 @@ def inject_auth_css():
 
     .auth-switch { text-align:center; font-size:0.85rem; color:rgba(255,255,255,0.9); margin-top:16px; }
     .auth-switch a { color:#F2B134 !important; font-weight:700; }
+    .auth-switch a.auth-back { color:#b8c4cf !important; font-weight:400; display:inline-block; margin-top:8px; }
+    .auth-switch a.auth-back:hover { color:#F2B134 !important; }
+
+    .st-key-authcard [data-testid="stCaptionContainer"] p {
+        color:rgba(255,255,255,0.85) !important; text-align:center; font-size:0.85rem;
+    }
 
     /* tombol bahasa ID / EN di bawah kartu (gayanya dari style.py) */
     .st-key-authlang { margin-top: 14px; }
     </style>
-    """, unsafe_allow_html=True)
+    """.replace("@@POSISI@@", posisi), unsafe_allow_html=True)
 
 
 def sisi_kiri():
@@ -379,21 +402,6 @@ def list_pengguna() -> list[dict]:
         rows = s.query(Pengguna).order_by(Pengguna.user_id).all()
         return [{"user_id": u.user_id, "username": u.username, "email": u.email,
                  "role": u.role or "user", "waktu_dibuat": u.waktu_dibuat} for u in rows]
-
-
-def reset_password(user_id: int, password_baru: str) -> tuple[bool, str]:
-    if len(password_baru) < 8:
-        return False, t("Password minimal 8 karakter.")
-    _pastikan_tabel()
-    with db.get_session() as s:
-        u = s.query(Pengguna).filter_by(user_id=user_id).first()
-        if u is None:
-            return False, t("Pengguna tidak ditemukan.")
-        salt = os.urandom(16)
-        u.salt = base64.b64encode(salt).decode()
-        u.password_hash = _hash(password_baru, salt)
-        s.query(SesiLogin).filter_by(user_id=user_id).delete()  # paksa login ulang di semua perangkat
-    return True, t("Password {nama} berhasil direset.", nama=u.username)
 
 
 def hapus_pengguna(user_id: int) -> tuple[bool, str]:

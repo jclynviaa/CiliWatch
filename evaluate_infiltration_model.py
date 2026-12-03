@@ -12,7 +12,7 @@ page_header(
 )
 
 st.caption(t(
-    "Pilih model GRU yang akan diuji, lalu pilih kecamatan sebagai data uji. Data uji diambil dari deret waktu "
+    "Pilih model GRU yang akan diuji, lalu pilih satu, beberapa, atau semua kecamatan sebagai data uji. Data uji diambil dari deret waktu "
     "hasil klasifikasi tutupan lahan yang tersimpan di database; nilai aktual yang dibandingkan adalah S "
     "(Potential Maximum Retention, mm) tiap periode. Evaluasi model SVM dilakukan di modul Evaluasi Model Klasifikasi."
 ))
@@ -58,13 +58,16 @@ with col1:
         uploaded = st.file_uploader(t("Model GRU terlatih (.joblib)"), type=["joblib"], key="eval_gru_upload")
         model_label = uploaded.name if uploaded else None
 
+kec_eval = []
 with col2:
-    nama_kec_eval = st.selectbox(
-        t("Kecamatan untuk data uji (riwayat klasifikasi dari database)"),
-        options=[k["nama_kecamatan"] for k in daftar_kec] if daftar_kec else [],
-        key="eval_gru_kecamatan",
-    ) if daftar_kec else None
-    if not daftar_kec:
+    if daftar_kec:
+        semua_nama = [k["nama_kecamatan"] for k in daftar_kec]
+        kec_eval = st.multiselect(
+            t("Kecamatan untuk data uji (riwayat klasifikasi dari database)"),
+            options=semua_nama, key="eval_gru_kecamatan",
+            help=t("Bisa satu, beberapa, atau semua kecamatan; bila lebih dari satu, metrik dihitung dari gabungan seluruh data uji."),
+        )
+    else:
         st.info(t("Belum ada data riwayat klasifikasi di database."))
 
 # ------------------------------------------------------------
@@ -75,9 +78,10 @@ if st.button(t("Evaluasi Model"), type="primary"):
         st.error(t("Pilih model terlebih dahulu."))
     elif sumber != "Model tersimpan" and uploaded is None:
         st.error(t("Upload file model terlebih dahulu."))
-    elif not nama_kec_eval:
-        st.error(t("Pilih kecamatan untuk data uji."))
+    elif not kec_eval:
+        st.error(t("Pilih minimal satu kecamatan untuk data uji."))
     else:
+        progress = st.progress(0.0, text=t("Memuat model..."))
         try:
             import time
             import numpy as np
@@ -86,31 +90,56 @@ if st.button(t("Evaluasi Model"), type="primary"):
 
             t0 = time.perf_counter()
 
-            with st.spinner(t("Memuat model...")):
-                if model_id_terpilih is not None:
-                    bundle_bytes = db.load_model_from_db(model_id_terpilih)
-                else:
-                    bundle_bytes = uploaded.getvalue()
-                loaded = gru.deserialize_bundle(bundle_bytes)
+            if model_id_terpilih is not None:
+                bundle_bytes = db.load_model_from_db(model_id_terpilih)
+            else:
+                bundle_bytes = uploaded.getvalue()
+            loaded = gru.deserialize_bundle(bundle_bytes)
 
             if not gru.model_tahunan(loaded):
                 st.error(t("Model ini dilatih dengan format lama (per citra). Latih ulang model dengan data tahunan terlebih dahulu."))
                 st.stop()
 
-            kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec_eval)
-            hist = db.get_klasifikasi_history(kec["kecamatan_id"])
-            X, y, tahun_target = gru.build_sequences(hist, lookback=loaded["lookback"])
+            # Sekuens tiap kecamatan terpilih digabung; metrik dihitung dari gabungannya.
+            X_all, y_all, tahun_all, kec_baris, kurang = [], [], [], [], {}
+            for i, nama in enumerate(kec_eval):
+                progress.progress(0.2 + 0.6 * i / len(kec_eval), text=t(
+                    "Menyusun data uji {kec} ({i}/{n})...", kec=nama, i=i + 1, n=len(kec_eval)))
+                kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama)
+                hist = db.get_klasifikasi_history(kec["kecamatan_id"])
+                X_k, y_k, th_k = gru.build_sequences(hist, lookback=loaded["lookback"])
+                if len(X_k) == 0:
+                    kurang[nama] = len(gru.rata_tahunan(hist))
+                    continue
+                X_all.append(X_k); y_all.append(y_k)
+                tahun_all += [str(th) for th in th_k]
+                kec_baris += [nama] * len(y_k)
 
-            if len(X) == 0:
-                st.error(t(
-                    "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} tahun).",
-                    lookback=loaded['lookback'], n=len(gru.rata_tahunan(hist)),
-                ))
+            if not X_all:
+                if len(kec_eval) == 1:
+                    st.error(t(
+                        "Data historis kecamatan ini tidak cukup untuk lookback={lookback} (tersedia {n} tahun).",
+                        lookback=loaded['lookback'], n=next(iter(kurang.values())),
+                    ))
+                else:
+                    st.error(t("Data historis semua kecamatan terpilih tidak cukup untuk lookback={lookback}.",
+                               lookback=loaded['lookback']))
                 st.stop()
+            if kurang:
+                st.warning(t("Dilewati karena data historisnya kurang untuk lookback={lookback}: {kec}",
+                             lookback=loaded['lookback'], kec=", ".join(kurang)))
 
+            X, y = np.concatenate(X_all), np.concatenate(y_all)
+            n_kec = len(set(kec_baris))
+            label_kec = kec_baris[0] if n_kec == 1 else t("{n} kecamatan", n=n_kec)
+            kec_id_uji = (next(k["kecamatan_id"] for k in daftar_kec if k["nama_kecamatan"] == kec_baris[0])
+                          if n_kec == 1 else None)
+
+            progress.progress(0.85, text=t("Memprediksi S dengan model GRU..."))
             X_s = loaded["x_scaler"].transform(X.reshape(-1, X.shape[-1])).reshape(X.shape)
             pred_s = loaded["model"].predict(X_s, verbose=0).ravel()
             pred = loaded["y_scaler"].inverse_transform(pred_s.reshape(-1, 1)).ravel()
+            progress.progress(0.95, text=t("Menghitung metrik evaluasi..."))
 
             mae = float(mean_absolute_error(y, pred))
             rmse = float(mean_squared_error(y, pred) ** 0.5)
@@ -120,17 +149,18 @@ if st.button(t("Evaluasi Model"), type="primary"):
             waktu = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
             st.session_state["eval_gru_result"] = {
-                "waktu": waktu, "model": model_label, "kecamatan": nama_kec_eval,
+                "waktu": waktu, "model": model_label, "kecamatan": label_kec, "n_kec": n_kec,
+                "kec_baris": kec_baris,
                 "n": len(X), "durasi": durasi,
                 "mae": mae, "rmse": rmse, "mape": mape, "r2": r2,
-                "tahun_target": [str(th) for th in tahun_target],
+                "tahun_target": tahun_all,
                 "y_actual": [float(v) for v in y], "y_pred": [float(v) for v in pred],
             }
 
             # Riwayat evaluasi (file CSV lokal, seperti Evaluate Classification Model)
             try:
                 baris = pd.DataFrame([{
-                    "Waktu": waktu, "Model": model_label, "Kecamatan": nama_kec_eval,
+                    "Waktu": waktu, "Model": model_label, "Kecamatan": label_kec,
                     "Jumlah Data": len(X), "MAE": round(mae, 3), "RMSE": round(rmse, 3),
                     "MAPE (%)": round(mape, 2), "R2": round(r2, 3) if r2 == r2 else None,
                     "Durasi (detik)": round(durasi, 2),
@@ -148,7 +178,7 @@ if st.button(t("Evaluasi Model"), type="primary"):
                     db.save_pengujian(
                         model_id=model_id_terpilih, accuracy=None, precision=None, recall=None,
                         f1_score=None, jumlah_data=len(X), durasi_detik=durasi,
-                        kecamatan_id=kec["kecamatan_id"],
+                        kecamatan_id=kec_id_uji,  # None = gabungan beberapa kecamatan
                     )
                 except Exception:
                     pass
@@ -157,6 +187,8 @@ if st.button(t("Evaluasi Model"), type="primary"):
             st.error(t("Library belum lengkap ({e}). Jalankan: `{cmd}`.", e=e, cmd="pip install tensorflow scikit-learn pandas numpy"))
         except Exception as e:
             st.error(t("Terjadi kesalahan saat evaluasi: {e}", e=e))
+        finally:
+            progress.empty()
 
 # ------------------------------------------------------------
 # Tab hasil / informasi / riwayat
@@ -168,10 +200,17 @@ with tab_hasil:
         import pandas as pd
 
         r = st.session_state["eval_gru_result"]
-        st.success(t(
-            "Model '{model}' diuji dengan data kecamatan {kec} ({n} tahun) pada {waktu} — selesai dalam {durasi} detik.",
-            model=r['model'], kec=r['kecamatan'], n=r['n'], waktu=r['waktu'], durasi=f"{r['durasi']:.2f}",
-        ))
+        gabungan = r.get("n_kec", 1) > 1
+        if gabungan:
+            st.success(t(
+                "Model '{model}' diuji dengan data {jml} kecamatan ({n} data uji) pada {waktu} — selesai dalam {durasi} detik.",
+                model=r['model'], jml=r['n_kec'], n=r['n'], waktu=r['waktu'], durasi=f"{r['durasi']:.2f}",
+            ))
+        else:
+            st.success(t(
+                "Model '{model}' diuji dengan data kecamatan {kec} ({n} tahun) pada {waktu} — selesai dalam {durasi} detik.",
+                model=r['model'], kec=r['kecamatan'], n=r['n'], waktu=r['waktu'], durasi=f"{r['durasi']:.2f}",
+            ))
 
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("MAE (mm)", f"{r['mae']:.3f}")
@@ -191,22 +230,42 @@ with tab_hasil:
         st.write(t("**Perbandingan S Aktual vs Prediksi**"))
         import altair as alt
 
-        long = df_bandingkan.melt("Tahun", var_name="Jenis", value_name="S (mm)")
-        chart = (
-            alt.Chart(long)
-            .mark_line(point=True)
-            .encode(
-                x=alt.X("Tahun:O", title=t("Tahun"), axis=alt.Axis(labelAngle=0)),
-                y=alt.Y("S (mm):Q", title="S (mm)", scale=alt.Scale(zero=False)),
-                color=alt.Color("Jenis:N", title=t("Sumber")),
-                tooltip=[alt.Tooltip("Tahun:O", title=t("Tahun")), alt.Tooltip("Jenis:N", title=t("Jenis")), "S (mm):Q"],
+        if gabungan:
+            # Banyak kecamatan: tiap titik = satu kecamatan-tahun; makin dekat garis diagonal, makin tepat prediksinya.
+            df_titik = df_bandingkan.assign(Kecamatan=r["kec_baris"])
+            batas = [min(df_titik[kol_akt].min(), df_titik[kol_pred].min()),
+                     max(df_titik[kol_akt].max(), df_titik[kol_pred].max())]
+            skala = alt.Scale(domain=batas, zero=False)
+            titik = alt.Chart(df_titik).mark_circle(size=60, opacity=0.7).encode(
+                x=alt.X(f"{kol_akt}:Q", title=kol_akt, scale=skala),
+                y=alt.Y(f"{kol_pred}:Q", title=kol_pred, scale=skala),
+                tooltip=[alt.Tooltip("Kecamatan:N", title=t("Kecamatan")), alt.Tooltip("Tahun:O", title=t("Tahun")),
+                         alt.Tooltip(f"{kol_akt}:Q", format=".2f"), alt.Tooltip(f"{kol_pred}:Q", format=".2f")],
             )
-            .interactive()
-        )
-        st.altair_chart(chart, use_container_width=True)
+            diagonal = alt.Chart(pd.DataFrame({"a": batas, "b": batas})).mark_line(
+                strokeDash=[5, 5], color="gray").encode(x="a:Q", y="b:Q")
+            st.altair_chart((diagonal + titik).interactive(), width="stretch")
+            st.caption(t("Setiap titik adalah satu kecamatan pada satu tahun. Titik yang makin dekat ke garis "
+                         "putus-putus berarti prediksinya makin mendekati nilai aktual."))
+        else:
+            long = df_bandingkan.melt("Tahun", var_name="Jenis", value_name="S (mm)")
+            chart = (
+                alt.Chart(long)
+                .mark_line(point=True)
+                .encode(
+                    x=alt.X("Tahun:O", title=t("Tahun"), axis=alt.Axis(labelAngle=0)),
+                    y=alt.Y("S (mm):Q", title="S (mm)", scale=alt.Scale(zero=False)),
+                    color=alt.Color("Jenis:N", title=t("Sumber")),
+                    tooltip=[alt.Tooltip("Tahun:O", title=t("Tahun")), alt.Tooltip("Jenis:N", title=t("Jenis")), "S (mm):Q"],
+                )
+                .interactive()
+            )
+            st.altair_chart(chart, width="stretch")
 
         with st.expander(t("Lihat dalam bentuk tabel")):
             tabel = df_bandingkan.copy()
+            if gabungan:
+                tabel.insert(0, t("Kecamatan"), r["kec_baris"])
             tabel[t("Selisih (mm)")] = (tabel[kol_pred] - tabel[kol_akt]).round(4)
             st.dataframe(tabel.rename(columns={"Tahun": t("Tahun")}), hide_index=True, width="stretch")
     else:

@@ -2,6 +2,7 @@ import streamlit as st
 from style import page_header, placeholder_content, confusion_matrix_png
 from model_store import save_model, render_model_info
 from i18n import t
+from input_data import input_file
 
 page_header(
     t("Latih Model Klasifikasi"),
@@ -42,10 +43,9 @@ with tab_train:
         "\"maks. sampel per kelas\" murni batas komputasi, bukan balancing paksa."
     ))
 
-    dataset_path = st.text_input(
-        t("Path dataset hasil MCD (parquet/csv)"),
+    dataset_path = input_file(
+        t("Dataset hasil MCD (parquet/csv)"), key="train_dataset_path", types=["parquet", "csv"],
         placeholder=r"C:\SKRIPSI\DATA\groundtruth_bersih_mcd.parquet",
-        key="train_dataset_path",
     )
 
     @st.cache_data(show_spinner=t("Membaca daftar kecamatan dari file..."))

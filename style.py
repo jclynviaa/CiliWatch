@@ -23,6 +23,9 @@ def inject_css():
         /* konten dinaikkan (padding atas bawaan ±6rem). Header yang mengambang di atasnya dibuat tembus klik
            supaya tidak menghalangi tombol halaman (mis. tombol user), kecuali tombol di header itu sendiri. */
         .block-container { padding-top: 1.5rem !important; }
+        /* elemen pembantu tak terlihat (blok CSS & iframe skrip setinggi 0) jangan ikut memakan jarak 1rem */
+        [data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child),
+        [data-testid="stElementContainer"][height="0px"]:has(> iframe) { display: none !important; }
         [data-testid="stHeader"] { pointer-events: none; }
         [data-testid="stHeader"] button, [data-testid="stHeader"] a { pointer-events: auto; }
 
@@ -246,7 +249,7 @@ def inject_css():
 
 
 def page_header(title: str, subtitle: str = ""):
-    """Header seragam: judul halaman + tombol User/Login di kanan atas."""
+    """Header seragam: judul halaman + kanan atas: menu akun (sudah login) atau tombol Masuk (tamu)."""
     col_l, col_r = st.columns([5, 1])
     with col_l:
         st.markdown(f'<div class="top-header"><h1>{title}</h1></div>', unsafe_allow_html=True)
@@ -260,9 +263,11 @@ def page_header(title: str, subtitle: str = ""):
                 if st.button(t("Keluar"), key=f"logout_{title}", width="stretch"):
                     import auth
                     auth.logout()
-                    st.rerun()
+                    st.switch_page("home.py")  # halaman khusus admin/user tidak tersedia lagi untuk tamu
         else:
-            st.button(t("👤 Pengguna / Masuk"), width='stretch', key=f"login_{title}")
+            # Login tidak wajib; halaman Masuk punya tautan ke halaman Daftar
+            if st.button(t("👤 Masuk"), width="stretch", key=f"login_{title}"):
+                st.switch_page("welcome.py")
 
     st.markdown('<div class="header-gap"></div>', unsafe_allow_html=True)
     if subtitle:

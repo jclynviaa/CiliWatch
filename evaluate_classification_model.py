@@ -1,4 +1,7 @@
+import os
+
 import streamlit as st
+from input_data import input_file
 from style import page_header, placeholder_content, confusion_matrix_png
 from model_store import (
     model_picker, render_model_info, append_eval_history, read_eval_history,
@@ -22,16 +25,19 @@ col1, col2 = st.columns(2)
 with col1:
     handle = model_picker("eval_svm")
 with col2:
-    test_file = st.file_uploader(
-        t("Upload Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)"),
-        type=["parquet", "csv"],
-        key="eval_svm_data",
+    test_file = input_file(
+        t("Data Uji (parquet/csv — kolom: NDVI, MNDWI, EVI, ENDISI, LABEL)"),
+        key="eval_svm_data", types=["parquet", "csv"],
+        placeholder=r"C:\SKRIPSI\DATA\data_uji.parquet",
     )
 
 if st.button(t("Evaluasi Model"), type="primary"):
-    if handle is None or test_file is None:
-        st.error(t("Pilih model dan unggah data uji terlebih dahulu."))
+    if handle is None or not test_file:
+        st.error(t("Pilih model dan isi data uji terlebih dahulu."))
+    elif not os.path.isfile(test_file):
+        st.error(t("File tidak ditemukan: `{path}`", path=test_file))
     else:
+        progress = st.progress(0.0, text=t("Memuat model..."))
         try:
             import time
             import datetime
@@ -46,7 +52,8 @@ if st.button(t("Evaluasi Model"), type="primary"):
             bundle = handle.load()
             clf, scaler = bundle["model"], bundle["scaler"]
 
-            df = pd.read_csv(test_file) if test_file.name.endswith(".csv") else pd.read_parquet(test_file)
+            progress.progress(0.1, text=t("Membaca data uji..."))
+            df = pd.read_csv(test_file) if test_file.lower().endswith(".csv") else pd.read_parquet(test_file)
             kolom_hilang = [c for c in FEATURES + ["LABEL"] if c not in df.columns]
             if kolom_hilang:
                 st.error(t("Kolom berikut tidak ada di data uji: {kolom}.", kolom=', '.join(kolom_hilang)))
@@ -58,7 +65,16 @@ if st.button(t("Evaluasi Model"), type="primary"):
                 st.warning(t("Label berikut tidak dikenali dan tidak masuk perhitungan confusion matrix: {label}.", label=', '.join(map(str, tak_dikenal))))
 
             X_test = scaler.transform(df[FEATURES].to_numpy())
-            y_pred = clf.predict(X_test)
+            # Prediksi per potongan supaya kemajuannya terlihat (data uji bisa jutaan baris)
+            n, potong = len(X_test), 100_000
+            y_pred = []
+            for i in range(0, n, potong):
+                progress.progress(0.2 + 0.7 * i / max(n, 1), text=t(
+                    "Memprediksi data uji... {sudah} / {total} baris",
+                    sudah=f"{i:,}", total=f"{n:,}"))
+                y_pred.append(clf.predict(X_test[i:i + potong]))
+            y_pred = np.concatenate(y_pred) if y_pred else np.array([])
+            progress.progress(0.95, text=t("Menghitung metrik evaluasi..."))
             durasi = time.perf_counter() - t0
 
             acc = float(accuracy_score(y_test, y_pred))
@@ -71,7 +87,7 @@ if st.button(t("Evaluasi Model"), type="primary"):
             st.session_state["eval_svm_result"] = {
                 "waktu": waktu,
                 "model": handle.name,
-                "data_uji": test_file.name,
+                "data_uji": os.path.basename(test_file),
                 "n_data": len(df),
                 "durasi": durasi,
                 "accuracy": acc,
@@ -85,7 +101,7 @@ if st.button(t("Evaluasi Model"), type="primary"):
             append_eval_history({
                 "Waktu": waktu,
                 "Model": handle.name,
-                "Data Uji": test_file.name,
+                "Data Uji": os.path.basename(test_file),
                 "Jumlah Data": len(df),
                 "Accuracy": round(acc, 4),
                 "Precision": round(prec, 4),
@@ -98,6 +114,8 @@ if st.button(t("Evaluasi Model"), type="primary"):
             st.error(t("Library belum lengkap ({e}). Jalankan: `{cmd}`.", e=e, cmd="pip install joblib pandas scikit-learn pyarrow"))
         except Exception as e:
             st.error(t("Terjadi kesalahan: {e}", e=e))
+        finally:
+            progress.empty()
 
 tab_hasil, tab_info, tab_history = st.tabs([t("Hasil Evaluasi"), t("Informasi Model"), t("Riwayat")])
 

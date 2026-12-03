@@ -96,8 +96,8 @@ with tab_pred:
             "- Pilih kecamatan yang datanya dipakai. Menggabungkan beberapa kecamatan memperbanyak data latih.\n"
             "- Atur hyperparameter: **lookback**, **hidden size**, **epochs**, **train ratio**, **learning rate**. "
             "Arahkan kursor ke tanda (?) untuk penjelasan tiap parameter.\n"
-            "- Titik awal yang disarankan: lookback 3, hidden size 10, epochs 100, train ratio 80%, "
-            "learning rate 0,001.\n"
+            "- Titik awal yang disarankan: lookback 3, hidden size 3, epochs 100, train ratio 80%, "
+            "learning rate 0,01.\n"
             "- Klik **Latih Model GRU**. Model dan metriknya (MAE, RMSE, MAPE, R²) tersimpan di database.\n"
             "- Tab **Riwayat** menampilkan semua model GRU yang pernah dilatih."
         ))

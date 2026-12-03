@@ -5,6 +5,7 @@ import db
 import gru_common as gru
 from model_store import model_picker
 from auth import riwayat_saya, simpan_riwayat
+from input_data import input_band
 from i18n import t
 
 page_header(
@@ -58,6 +59,7 @@ def penjelasan_output_infiltrasi():
 
 _user = st.session_state.get("user") or {}
 _is_admin = _user.get("role") == "admin"
+_tamu = not _user.get("user_id")  # belum login: boleh memakai, hasil tidak disimpan
 if _is_admin:
     tab_prediksi, tab_history, tab_update = st.tabs([t("Prediksi"), t("Riwayat"), t("Perbarui Model (Semi-Otomatis)")])
 else:  # user biasa: tab Riwayat hanya berisi hasilnya sendiri, pelatihan ulang model khusus admin
@@ -97,18 +99,13 @@ with tab_prediksi:
 
     peta_svm_handle = model_picker("pred_peta_svm", label=t("Model SVM (untuk peta per-piksel)"))
 
-    st.write(t("**Upload 6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**"))
+    st.write(t("**6 Band Citra Kecamatan Ini (wajib, sama seperti di Klasifikasi Tutupan Lahan)**"))
     st.caption(t(
         "Dipakai untuk menggambar 2 peta: infiltrasi KONDISI SAAT INI per piksel (dari klasifikasi SVM band "
         "ini) dan visualisasi PREDIKSI tahun berikutnya (pola citra ini diskalakan agar rata-ratanya sama "
         "dengan S prediksi GRU, karena GRU hanya memprediksi satu nilai per kecamatan)."
     ))
-    PETA_BANDS = ["B02", "B03", "B04", "B08", "B11", "B12"]
-    peta_band_files = {}
-    pcols = st.columns(3)
-    for i, b in enumerate(PETA_BANDS):
-        with pcols[i % 3]:
-            peta_band_files[b] = st.file_uploader(b, type=["tif", "jp2"], key=f"pred_peta_{b}")
+    peta_band_files = input_band("pred_peta")
 
     jalankan = st.button(t("Jalankan Prediksi Infiltrasi"), type="primary")
 
@@ -125,7 +122,7 @@ with tab_prediksi:
         elif peta_svm_handle is None:
             st.error(t("Pilih model SVM terlebih dahulu (dipakai untuk peta per-piksel)."))
         elif band_kosong:
-            st.error(t("Lengkapi band yang belum diupload: {band}.", band=', '.join(band_kosong)))
+            st.error(t("Lengkapi band yang belum diisi: {band}.", band=', '.join(band_kosong)))
         else:
             try:
                 kec = next(k for k in daftar_kec if k["nama_kecamatan"] == nama_kec)
@@ -159,7 +156,7 @@ with tab_prediksi:
                             periode_prediksi=dt.date(tahun_target, 1, 1),
                             lookback_digunakan=lookback, nilai_s_mm=nilai_s,
                         )
-                    else:
+                    elif not _tamu:
                         try:
                             simpan_riwayat(_user["user_id"], "prediksi", nama_kec, tahun_target,
                                            model_row["nama_model"], {"s_mm": nilai_s, "lookback": lookback})
@@ -175,7 +172,9 @@ with tab_prediksi:
                         "berikutnya.",
                         lookback=lookback, tgl=last_date, tahun=tahun_target,
                     ))
-                    if not _is_admin:
+                    if _tamu:
+                        st.caption(t("Hasil prediksi ini tidak disimpan. Masuk untuk menyimpannya ke riwayatmu."))
+                    elif not _is_admin:
                         st.caption(t("Hasil prediksi ini tersimpan di tab Riwayat milikmu dan tidak ikut masuk ke data bersama."))
 
                     try:
@@ -333,12 +332,14 @@ if not _is_admin:
         penjelasan_output_infiltrasi()
         st.divider()
         try:
-            _punya_saya = riwayat_saya(_user["user_id"], "prediksi")
+            _punya_saya = [] if _tamu else riwayat_saya(_user["user_id"], "prediksi")
         except Exception as e:
             _punya_saya = []
             st.error(t("Tidak dapat terhubung ke database: {e}", e=e))
 
-        if not _punya_saya:
+        if _tamu:
+            st.info(t("Masuk untuk menyimpan hasil prediksi dan melihat riwayatmu."))
+        elif not _punya_saya:
             st.info(t("Belum ada riwayat prediksi milikmu."))
         else:
             st.dataframe(
