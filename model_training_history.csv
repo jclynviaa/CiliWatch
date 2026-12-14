@@ -19,3 +19,4 @@ Waktu,Nama Model,Kecamatan,Sampel/Kelas (maks),Train Ratio (%),C,Gamma,Accuracy,
 2026-11-09 11:20:48,SVM-v1.0_11,semua,1500,80,1,scale,0.984,0.985,0.984,0.985
 2026-11-09 13:13:22,SVM-v1.0_12,semua,5000,70,1,scale,0.99,0.99,0.99,0.99
 2026-11-09 15:08:02,SVM-v1.0_13,semua,5000,70,1,scale,0.983,0.983,0.983,0.983
+2026-12-03 18:54:04,SVM-v1.0_14,semua,5000,70,1,scale,0.984,0.984,0.984,0.984
