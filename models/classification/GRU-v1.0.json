@@ -1,0 +1,31 @@
+{
+  "nama_model": "GRU-v1.0",
+  "metode": "GRU",
+  "lookback": 3,
+  "hidden_size": 10,
+  "epochs": 100,
+  "learning_rate": 0.001,
+  "train_ratio": 80,
+  "kecamatan": [
+    "Babakan Madang",
+    "BOGOR SELATAN",
+    "CIPAYUNG",
+    "TEBET"
+  ],
+  "metrik_train": {
+    "mae": 7.275957614183426e-12,
+    "rmse": 7.275957614183426e-12,
+    "r2": NaN,
+    "mape": 1.1907578665100861e-11,
+    "n": 1
+  },
+  "metrik_test": {
+    "mae": 10.455049906031668,
+    "rmse": 10.455049906031668,
+    "r2": NaN,
+    "mape": 14.610465555710613,
+    "n": 1
+  },
+  "waktu": "2026-10-12 22:38:32",
+  "nama": "GRU-v1.0"
+}

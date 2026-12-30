@@ -1,0 +1,50 @@
+{
+  "waktu": "2026-09-29 08:44:22",
+  "metode": "SVM (kernel RBF)",
+  "C": 0.1,
+  "gamma_setting": 0.01,
+  "gamma_nilai": 0.01,
+  "fitur": [
+    "NDVI",
+    "MNDWI",
+    "EVI",
+    "ENDISI"
+  ],
+  "kelas": [
+    "Pervious",
+    "Half-Pervious",
+    "Impervious"
+  ],
+  "sampel_per_kelas_maks": 2500,
+  "train_ratio": 80,
+  "n_train": {
+    "Pervious": 2000,
+    "Half-Pervious": 2000,
+    "Impervious": 2000
+  },
+  "n_test": {
+    "Pervious": 500,
+    "Half-Pervious": 500,
+    "Impervious": 500
+  },
+  "n_support": {
+    "Half-Pervious": 1973,
+    "Impervious": 1474,
+    "Pervious": 576
+  },
+  "metrik_train": {
+    "accuracy": 0.8963333333333333,
+    "precision": 0.9012870012870012,
+    "recall": 0.8963333333333333,
+    "f1": 0.8976699146669942
+  },
+  "metrik_test": {
+    "accuracy": 0.9053333333333333,
+    "precision": 0.9097512299266685,
+    "recall": 0.9053333333333334,
+    "f1": 0.9065091664337208
+  },
+  "durasi_training_detik": 1.05,
+  "sumber_dataset": "ground_truth_bersih1.parquet",
+  "nama": "SVM-v1.0_2"
+}

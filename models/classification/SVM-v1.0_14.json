@@ -1,0 +1,52 @@
+{
+  "waktu": "2026-12-03 18:54:04",
+  "metode": "SVM (kernel RBF)",
+  "C": 1.0,
+  "gamma_setting": "scale",
+  "gamma_nilai": 0.24999999740723525,
+  "fitur": [
+    "NDVI",
+    "MNDWI",
+    "EVI",
+    "ENDISI"
+  ],
+  "kelas": [
+    "Pervious",
+    "Half-Pervious",
+    "Impervious"
+  ],
+  "sampel_per_kelas_maks": 5000,
+  "metode_sampling": "reservoir 10000/kelas (seed 42, chunk 200000) + sample per kelas (random_state=42) — sama dengan notebook Colab",
+  "train_ratio": 70,
+  "n_train": {
+    "Pervious": 3500,
+    "Half-Pervious": 3500,
+    "Impervious": 3500
+  },
+  "n_test": {
+    "Pervious": 1500,
+    "Half-Pervious": 1500,
+    "Impervious": 1500
+  },
+  "n_support": {
+    "Half-Pervious": 658,
+    "Impervious": 465,
+    "Pervious": 204
+  },
+  "metrik_train": {
+    "accuracy": 0.9852380952380952,
+    "precision": 0.9853124016256326,
+    "recall": 0.9852380952380951,
+    "f1": 0.9852586584017539
+  },
+  "metrik_test": {
+    "accuracy": 0.9835555555555555,
+    "precision": 0.983634565959703,
+    "recall": 0.9835555555555556,
+    "f1": 0.983578269562507
+  },
+  "durasi_training_detik": 0.25,
+  "sumber_dataset": "BOGOR_TENGAH_bersih_mcd.parquet",
+  "kecamatan": "semua",
+  "nama": "SVM-v1.0_14"
+}

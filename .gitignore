@@ -1,12 +1,18 @@
+# Konfigurasi rahasia
 .streamlit/secrets.toml
+.env
+
+# Python cache
 __pycache__/
 *.pyc
+
+# Virtual environment
 .venv/
 venv/
-models/
-*.joblib
+
+# Data citra satelit berukuran besar
 *.tif
 *.jp2
 
-# gambar peta hasil klasifikasi (dibuat otomatis)
-peta_klasifikasi/mcd_folder_terakhir.txt
+# File sementara hasil pengolahan
+mcd_folder_terakhir.txt

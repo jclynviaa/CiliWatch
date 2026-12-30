@@ -1,0 +1,52 @@
+{
+  "waktu": "2026-11-09 11:20:48",
+  "metode": "SVM (kernel RBF)",
+  "C": 1.0,
+  "gamma_setting": "scale",
+  "gamma_nilai": 0.24999998423910613,
+  "fitur": [
+    "NDVI",
+    "MNDWI",
+    "EVI",
+    "ENDISI"
+  ],
+  "kelas": [
+    "Pervious",
+    "Half-Pervious",
+    "Impervious"
+  ],
+  "sampel_per_kelas_maks": 1500,
+  "metode_sampling": "reservoir 10000/kelas (seed 42, chunk 200000) + sample per kelas (random_state=42) — sama dengan notebook Colab",
+  "train_ratio": 80,
+  "n_train": {
+    "Pervious": 1200,
+    "Half-Pervious": 1200,
+    "Impervious": 1200
+  },
+  "n_test": {
+    "Pervious": 300,
+    "Half-Pervious": 300,
+    "Impervious": 300
+  },
+  "n_support": {
+    "Half-Pervious": 268,
+    "Impervious": 146,
+    "Pervious": 131
+  },
+  "metrik_train": {
+    "accuracy": 0.9838888888888889,
+    "precision": 0.9842008768761691,
+    "recall": 0.9838888888888889,
+    "f1": 0.9839356124814328
+  },
+  "metrik_test": {
+    "accuracy": 0.9844444444444445,
+    "precision": 0.9848368871878987,
+    "recall": 0.9844444444444443,
+    "f1": 0.9845065895210543
+  },
+  "durasi_training_detik": 0.09,
+  "sumber_dataset": "gambir.parquet",
+  "kecamatan": "semua",
+  "nama": "SVM-v1.0_11"
+}

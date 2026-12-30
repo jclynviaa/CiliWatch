@@ -1,0 +1,52 @@
+{
+  "waktu": "2026-11-08 18:15:26",
+  "metode": "SVM (kernel RBF)",
+  "C": 1.0,
+  "gamma_setting": "scale",
+  "gamma_nilai": 0.2499999958513996,
+  "fitur": [
+    "NDVI",
+    "MNDWI",
+    "EVI",
+    "ENDISI"
+  ],
+  "kelas": [
+    "Pervious",
+    "Half-Pervious",
+    "Impervious"
+  ],
+  "sampel_per_kelas_maks": 5000,
+  "metode_sampling": "reservoir 10000/kelas (seed 42, chunk 200000) + sample per kelas (random_state=42) — sama dengan notebook Colab",
+  "train_ratio": 70,
+  "n_train": {
+    "Pervious": 3500,
+    "Half-Pervious": 3500,
+    "Impervious": 3500
+  },
+  "n_test": {
+    "Pervious": 1500,
+    "Half-Pervious": 1500,
+    "Impervious": 1500
+  },
+  "n_support": {
+    "Half-Pervious": 447,
+    "Impervious": 233,
+    "Pervious": 227
+  },
+  "metrik_train": {
+    "accuracy": 0.9869523809523809,
+    "precision": 0.98709947366664,
+    "recall": 0.9869523809523809,
+    "f1": 0.9869652396483093
+  },
+  "metrik_test": {
+    "accuracy": 0.9902222222222222,
+    "precision": 0.9902808045849881,
+    "recall": 0.9902222222222221,
+    "f1": 0.9902255741131806
+  },
+  "durasi_training_detik": 0.33,
+  "sumber_dataset": "demo_johar_baru.parquet",
+  "kecamatan": "semua",
+  "nama": "SVM-demo"
+}

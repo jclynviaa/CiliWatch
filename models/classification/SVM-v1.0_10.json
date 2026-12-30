@@ -1,0 +1,52 @@
+{
+  "waktu": "2026-11-08 20:51:50",
+  "metode": "SVM (kernel RBF)",
+  "C": 1000.0,
+  "gamma_setting": "auto",
+  "gamma_nilai": 0.25,
+  "fitur": [
+    "NDVI",
+    "MNDWI",
+    "EVI",
+    "ENDISI"
+  ],
+  "kelas": [
+    "Pervious",
+    "Half-Pervious",
+    "Impervious"
+  ],
+  "sampel_per_kelas_maks": 7500,
+  "metode_sampling": "reservoir 10000/kelas (seed 42, chunk 200000) + sample per kelas (random_state=42) — sama dengan notebook Colab",
+  "train_ratio": 80,
+  "n_train": {
+    "Pervious": 6000,
+    "Half-Pervious": 6000,
+    "Impervious": 6000
+  },
+  "n_test": {
+    "Pervious": 1500,
+    "Half-Pervious": 1500,
+    "Impervious": 1500
+  },
+  "n_support": {
+    "Half-Pervious": 117,
+    "Impervious": 89,
+    "Pervious": 51
+  },
+  "metrik_train": {
+    "accuracy": 0.9991111111111111,
+    "precision": 0.9991113325557771,
+    "recall": 0.9991111111111112,
+    "f1": 0.9991110553610971
+  },
+  "metrik_test": {
+    "accuracy": 0.998,
+    "precision": 0.9980004437532837,
+    "recall": 0.9980000000000001,
+    "f1": 0.9980001479753251
+  },
+  "durasi_training_detik": 0.21,
+  "sumber_dataset": "BEJI_bersih_mcd.parquet",
+  "kecamatan": "semua",
+  "nama": "SVM-v1.0_10"
+}
